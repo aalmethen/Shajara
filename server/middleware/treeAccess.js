@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../db/pool');
 const { jwtSecret } = require('../config');
@@ -7,6 +8,19 @@ const isUuid = (v) => /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v || '
 /** The pass a relative gets after typing the family code. A new code ends every old pass. */
 const signFamilyPass = (tree) =>
   jwt.sign({ treeId: tree.id, codeVersion: tree.code_version }, jwtSecret, { expiresIn: '180d' });
+
+/**
+ * The key inside the family's one-tap link. It can't be guessed or turned back into the family
+ * code, nothing stores it, and a new code changes it, so links sent before then stop working.
+ * Letters and digits only: chat apps can drop a dash or underscore from the end of a link.
+ */
+const familyKey = (tree) =>
+  crypto.createHmac('sha256', jwtSecret).update(`family-link:${tree.id}:${tree.code_version}`).digest('hex').slice(0, 24);
+
+function isFamilyKey(tree, key) {
+  const given = Buffer.from(typeof key === 'string' ? key : ''), real = Buffer.from(familyKey(tree));
+  return given.length === real.length && crypto.timingSafeEqual(given, real);
+}
 
 function hasFamilyPass(req, tree) {
   try {
@@ -47,4 +61,4 @@ async function requireTreeAdmin(req, res, next) {
   }
 }
 
-module.exports = { requireTreeAdmin, treeRole, signFamilyPass, isUuid };
+module.exports = { requireTreeAdmin, treeRole, signFamilyPass, familyKey, isFamilyKey, isUuid };

@@ -36,7 +36,7 @@ export default function Login({ signUp = false }) {
 
   return (
     <Page narrow title={signUp ? 'حساب جديد' : 'دخول مسؤول الشجرة'}>
-      {!signUp && <p className="mb-4">تبي تشوف الشجرة بس؟ ما تحتاج حساب. افتح الرابط واكتب رمز العائلة.</p>}
+      {!signUp && <p className="mb-4">تبي تشوف الشجرة بس؟ ما تحتاج حساب. افتح رابط العائلة اللي وصلك.</p>}
       <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-5">
         <Notice>{error}</Notice>
         {signUp && <Field label="رمز التسجيل" value={values.signup_code} onChange={set('signup_code')} autoComplete="off" dir="ltr" required />}

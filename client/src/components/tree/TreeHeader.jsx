@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { generationCount, peopleCount } from '../../lib/words';
 import PersonSearch from './PersonSearch';
 
-export default function TreeHeader({ tree, family, view, items, onPick, onView }) {
+export default function TreeHeader({ tree, family, me, view, items, onPick, onView }) {
   const [open, setOpen] = useState(false);
   const menu = useRef(null);
+  const onTree = view === 'person' || view === 'home';
 
   useEffect(() => {
     if (!open) return undefined;
@@ -19,13 +20,13 @@ export default function TreeHeader({ tree, family, view, items, onPick, onView }
     <header className="sticky top-0 z-30 bg-ink text-white">
       <div className="mx-auto max-w-2xl px-4 pt-3 pb-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-lg leading-tight font-bold">{tree.name}</p>
-            <p className="text-sm text-[#e3cf9b]">{peopleCount(family.persons.length)} · {generationCount(family.generations())}</p>
-          </div>
+          <button type="button" onClick={() => onView('home')} aria-label={`${tree.name}، صفحة العائلة`} className="min-h-11 min-w-0 rounded-lg text-start">
+            <span className="block truncate text-lg leading-tight font-bold">{tree.name}</span>
+            <span className="block text-sm text-[#e3cf9b]">{peopleCount(family.persons.length)} · {generationCount(family.generations())}</span>
+          </button>
           <div className="flex shrink-0 items-center gap-1">
-            <button type="button" onClick={() => onView(view === 'person' ? 'tree' : 'person')} className="min-h-11 rounded-lg px-3 font-bold whitespace-nowrap text-[#e3cf9b]">
-              {view === 'person' ? 'الشجرة كاملة' : 'رجوع'}
+            <button type="button" onClick={() => onView(onTree ? 'tree' : 'person')} className="min-h-11 rounded-lg px-3 font-bold whitespace-nowrap text-[#e3cf9b]">
+              {onTree ? 'الشجرة كاملة' : 'رجوع'}
             </button>
             {items.length > 0 && (
               <div ref={menu} className="relative">
@@ -46,7 +47,7 @@ export default function TreeHeader({ tree, family, view, items, onPick, onView }
           </div>
         </div>
         <div className="mt-2">
-          <PersonSearch family={family} onPick={onPick} label="ابحث بالشجرة" hideLabel placeholder="اكتب اسمك أو اسم أي قريب" dark />
+          <PersonSearch family={family} me={me} onPick={onPick} label="ابحث بالشجرة" hideLabel placeholder="الاسم، أو «زوجة أحمد»" dark />
         </div>
       </div>
     </header>

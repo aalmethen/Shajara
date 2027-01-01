@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const pool = require('../db/pool');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
-const { requireTreeAdmin, treeRole, signFamilyPass } = require('../middleware/treeAccess');
+const { requireTreeAdmin, treeRole, signFamilyPass, familyKey, isFamilyKey } = require('../middleware/treeAccess');
 const { getTreeData } = require('../utils/treeData');
 const { redactForGuest } = require('../utils/privacy');
 const { createLimiter } = require('../utils/limiter');
@@ -78,10 +78,14 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
     if (role === 'guest') data = redactForGuest(data.persons, data.spouses);
 
     res.json({
-      tree: { id: tree.id, name: tree.name, slug: tree.slug, root_person_id: tree.root_person_id, visibility: tree.visibility },
+      tree: {
+        id: tree.id, name: tree.name, slug: tree.slug, root_person_id: tree.root_person_id, visibility: tree.visibility,
+        // The story can name anyone, so like notes about a person it stays with the family.
+        ...(role === 'guest' ? {} : { story: tree.description || '' }),
+      },
       role,
       preview,
-      ...(role === 'admin' ? { familyCode: tree.family_code } : {}),
+      ...(role === 'admin' ? { familyCode: tree.family_code, familyKey: familyKey(tree) } : {}),
       ...data,
     });
   } catch (err) {
@@ -89,11 +93,16 @@ router.get('/:slug', optionalAuth, async (req, res, next) => {
   }
 });
 
-// A relative types the family code once and gets a pass for this tree only
+// A relative opens the one-tap link, or types the family code once, and gets a pass for this tree only
 router.post('/:slug/enter', async (req, res, next) => {
   try {
     const tree = await findTree(req.params.slug);
     if (!tree) return res.status(404).json({ error: 'ما لقينا شجرة على هذا الرابط' });
+    // Old links stay in chats and keep being tapped. They never count as guesses, or they would lock the family out.
+    if (req.body.key !== undefined) {
+      if (isFamilyKey(tree, req.body.key)) return res.json({ pass: signFamilyPass(tree) });
+      return res.status(403).json({ error: 'هذا الرابط قديم. اطلب الرابط الجديد من مسؤول الشجرة' });
+    }
     if (codeTries.blocked(tree.id)) {
       return res.status(429).json({ error: 'محاولات كثيرة. جرّب بعد ساعة أو كلّم مسؤول الشجرة' });
     }
@@ -109,16 +118,20 @@ router.post('/:slug/enter', async (req, res, next) => {
   }
 });
 
-// Name, and who can open the link
+// Name, story, and who can open the link
 router.put('/:treeId', requireAuth, requireTreeAdmin, async (req, res, next) => {
-  const { name, visibility } = req.body;
+  const { name, visibility, story } = req.body;
   if (visibility !== undefined && !['family', 'link'].includes(visibility)) {
     return res.status(400).json({ error: 'اختيار غير صحيح' });
   }
+  if (story !== undefined && (typeof story !== 'string' || story.trim().length > 2000)) {
+    return res.status(400).json({ error: 'القصة طويلة. خلها أقل من ٢٠٠٠ حرف' });
+  }
   try {
     await pool.query(
-      `UPDATE family_trees SET name = COALESCE($2, name), visibility = COALESCE($3, visibility), updated_at = NOW() WHERE id = $1`,
-      [req.params.treeId, String(name || '').trim().slice(0, 120) || null, visibility ?? null]
+      `UPDATE family_trees SET name = COALESCE($2, name), visibility = COALESCE($3, visibility),
+         description = CASE WHEN $4 THEN NULLIF($5, '') ELSE description END, updated_at = NOW() WHERE id = $1`,
+      [req.params.treeId, String(name || '').trim().slice(0, 120) || null, visibility ?? null, story !== undefined, (story ?? '').trim()]
     );
     res.json({ ok: true });
   } catch (err) {
@@ -130,11 +143,11 @@ router.put('/:treeId', requireAuth, requireTreeAdmin, async (req, res, next) => 
 router.post('/:treeId/new-code', requireAuth, requireTreeAdmin, async (req, res, next) => {
   try {
     const { rows: [tree] } = await pool.query(
-      'UPDATE family_trees SET family_code = $2, code_version = code_version + 1 WHERE id = $1 RETURNING family_code',
+      'UPDATE family_trees SET family_code = $2, code_version = code_version + 1 WHERE id = $1 RETURNING id, family_code, code_version',
       [req.params.treeId, newCode()]
     );
     await pool.query(`DELETE FROM tree_members WHERE family_tree_id = $1 AND role = 'viewer'`, [req.params.treeId]);
-    res.json({ familyCode: tree.family_code });
+    res.json({ familyCode: tree.family_code, familyKey: familyKey(tree) });
   } catch (err) {
     next(err);
   }

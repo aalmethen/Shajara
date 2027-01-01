@@ -5,7 +5,7 @@ import Button from '../ui/Button';
 import Field, { Notice } from '../ui/Field';
 
 /** The first thing a relative sees: type the family's code, once. */
-export default function CodeGate({ slug, name, text, onOpen }) {
+export default function CodeGate({ slug, name, text, oldLink, onOpen }) {
   const { pathname } = useLocation();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -16,7 +16,7 @@ export default function CodeGate({ slug, name, text, onOpen }) {
     setBusy(true);
     setError('');
     try {
-      await treesAPI.enter(slug, code);
+      await treesAPI.enter(slug, { code });
       await onOpen();
     } catch (err) {
       setError(errorText(err));
@@ -30,10 +30,10 @@ export default function CodeGate({ slug, name, text, onOpen }) {
       <h1 className="text-center text-3xl font-bold">{name}</h1>
       <p className="mt-2 mb-8 text-center text-lg text-muted">{text || 'الشجرة للعائلة فقط'}</p>
       <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-5">
-        <Notice>{error}</Notice>
+        <Notice>{error || (oldLink && 'هذا الرابط قديم لأن رمز العائلة تغيّر. اطلب الرابط الجديد من مسؤول الشجرة، أو اكتب الرمز الجديد.')}</Notice>
         <Field
           label="رمز العائلة"
-          hint="٨ أرقام، تلقاها في الرسالة اللي وصلك فيها الرابط. تكتبها مرة واحدة بس."
+          hint="٨ أرقام، تلقاها عند مسؤول الشجرة. تكتبها مرة واحدة بس."
           value={code}
           onChange={(e) => setCode(e.target.value)}
           inputMode="numeric"
