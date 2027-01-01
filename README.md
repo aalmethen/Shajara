@@ -48,7 +48,7 @@ Run `npm run migrate` on that empty database first. Never point the tests at a r
 
 `render.yaml` describes one free Render service that runs the whole app: the API, and the built site next to it. Older versions don't work with the new database, so keep this order.
 
-1. Copy the database (a Neon branch), run the upgrade on the copy, and check it with the queries below.
+1. Copy the database (a Neon branch), and run `server/db/go-live/trial.sql` on the copy in Neon's SQL Editor. It checks the upgrade, shows counts only, and takes itself back. `upgrade.sql` beside it is the upgrade itself: it needs the branch's ID filled in, so it can't run on the wrong one.
 2. In Render, **New > Blueprint**, pick this repository and the `first-release` branch, and give it the copy's connection string. Try everything there.
 3. Replace the real database's password. That cuts off any older server still running.
 4. Copy the database again as the way back, then run the upgrade on the real one.
