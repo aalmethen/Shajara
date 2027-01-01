@@ -41,11 +41,11 @@ export default function Sheet({ title, onClose, children }) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl bg-cream outline-none sm:rounded-2xl"
+        className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl bg-page outline-none sm:rounded-2xl"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-          <h2 id={titleId} className="text-lg font-bold">{title}</h2>
-          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-3 text-muted hover:bg-sand">إغلاق</button>
+        <div className="flex items-center justify-between gap-3 border-b border-hair px-5 py-3">
+          <h2 id={titleId} className="font-title text-[1.375rem] font-bold text-door">{title}</h2>
+          <button type="button" onClick={onClose} className="min-h-11 rounded-lg px-3 font-bold text-door hover:bg-peach">إغلاق</button>
         </div>
         <div className="overflow-y-auto px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
       </div>

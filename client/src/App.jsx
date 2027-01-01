@@ -9,13 +9,14 @@ import TreePage from './pages/TreePage';
 function NeedsLogin({ children }) {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
-  if (loading) return <Loading />;
+  if (loading) return <Loading text="لحظة" onRetry={() => window.location.reload()} />;
   return user ? children : <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
 }
 
 export default function App() {
   return (
-    <BrowserRouter>
+    // Without transitions a tap opens the next screen at once, so an iPhone lets its search field have the keyboard.
+    <BrowserRouter unstable_useTransitions={false}>
       <AuthProvider>
         <Routes>
           <Route path="/" element={<Home />} />

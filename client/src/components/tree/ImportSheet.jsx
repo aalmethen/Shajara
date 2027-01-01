@@ -8,7 +8,7 @@ import { Notice } from '../ui/Field';
 import Sheet from '../ui/Sheet';
 
 const Problems = ({ title, list }) => (
-  <div className="rounded-xl border border-gold-line bg-sand p-4">
+  <div className="rounded-xl border border-door bg-peach p-4">
     <p className="font-bold">{title}</p>
     <ul className="mt-1 list-disc ps-5 text-sm">
       {list.slice(0, 20).map((text, i) => <li key={i}>{text}</li>)}
@@ -60,7 +60,7 @@ export default function ImportSheet({ tree, onDone, onClose }) {
           <>
             <p>ملف CSV من إكسل، سطر لكل شخص، واسم الأب والأم في عمود. أو نسخة احتياطية (JSON) نزّلتها من هني.</p>
             <Button look="plain" className="-ms-4" onClick={() => saveFile(new Blob([generateTemplate()], { type: 'text/csv;charset=utf-8' }), 'shajara-template.csv')}>نزّل ملف جاهز تعبّيه</Button>
-            <input type="file" accept=".csv,.json" aria-label="اختر الملف" onChange={read} className="block w-full rounded-xl border border-line bg-white p-3" />
+            <input type="file" accept=".csv,.json" aria-label="اختر الملف" onChange={read} className="block w-full rounded-xl border-[1.5px] border-edge bg-white p-3" />
             {file?.errors.length > 0 && <Problems title="سطور ما نقدر نضيفها:" list={file.errors} />}
             {file && <Button disabled={busy || !file.persons.length} onClick={send} className="w-full">{busy ? 'نضيفهم…' : `أضف ${peopleCount(file.persons.length)}`}</Button>}
           </>

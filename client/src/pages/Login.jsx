@@ -37,7 +37,7 @@ export default function Login({ signUp = false }) {
   return (
     <Page narrow title={signUp ? 'حساب جديد' : 'دخول مسؤول الشجرة'}>
       {!signUp && <p className="mb-4">تبي تشوف الشجرة بس؟ ما تحتاج حساب. افتح رابط العائلة اللي وصلك.</p>}
-      <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-5">
+      <form onSubmit={submit} className="space-y-4 rounded-2xl border border-hair bg-white p-5">
         <Notice>{error}</Notice>
         {signUp && <Field label="رمز التسجيل" value={values.signup_code} onChange={set('signup_code')} autoComplete="off" dir="ltr" required />}
         {signUp && <Field label="اسمك" value={values.name} onChange={set('name')} autoComplete="name" required />}
@@ -57,8 +57,8 @@ export default function Login({ signUp = false }) {
       </form>
       <p className="mt-6 text-center">
         {signUp
-          ? <Link to="/login" className="inline-block p-2 text-gold underline">عندي حساب</Link>
-          : <Link to="/register" className="inline-block p-2 text-gold underline">عندي رمز تسجيل وأبي أبدأ شجرة</Link>}
+          ? <Link to="/login" className="inline-block p-2 font-bold text-door underline">عندي حساب</Link>
+          : <Link to="/register" className="inline-block p-2 font-bold text-door underline">عندي رمز تسجيل وأبي أبدأ شجرة</Link>}
       </p>
     </Page>
   );

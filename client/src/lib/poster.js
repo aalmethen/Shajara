@@ -2,7 +2,16 @@ import { toArabicDigits } from './arabic.js';
 
 /** A3 on its side, in points the drawing uses; the picture is saved at twice this. */
 export const PAGE = { width: 2300, height: 1626 };
-const COLORS = { ink: '#14213d', soft: '#8a8f9b', gold: '#7a5908', line: '#b79a4c', cream: '#faf7f0', sand: '#f1e0cf', white: '#ffffff' };
+const COLORS = { ink: '#12292c', main: '#0d5459', dark: '#094247', lamp: '#f4a261', line: '#0d5459', edge: '#748c8e', page: '#f8f5ee', peach: '#fde5cf', white: '#ffffff' };
+
+/** The door, on a 100 by 100 box. Each piece is [path, fill]. */
+const DOOR = [
+  ['M5 97V33C5 12 28 4 50 4S95 12 95 33V97Z', COLORS.page],
+  ['M48.3 4H51.7V97H48.3ZM5 34.5H95V37.5H5ZM50 64.5H95V67.5H50Z', COLORS.main],
+  ['M14 97V70C14 60 20 57 27.5 57S41 60 41 70V97Z', COLORS.lamp],
+];
+const STUDS = [[16, 46], [27.5, 46], [39, 46], [61, 46], [72.5, 46], [84, 46], [61, 76], [72.5, 76], [84, 76]];
+const HEAD = { height: 224, band: 42 };
 
 const ROW = 30; // one name
 const BOX_W = 96;
@@ -154,15 +163,22 @@ function setStory(story, measure) {
 export function drawPoster({ family, rootId, name, story, when = '', measure = LOOSE }) {
   const root = family.get(rootId);
   if (!root) return null;
-  const items = [{ kind: 'rect', x: 0, y: 0, w: PAGE.width, h: PAGE.height, fill: COLORS.cream }];
+  const items = [{ kind: 'rect', x: 0, y: 0, w: PAGE.width, h: PAGE.height, fill: COLORS.page }];
   const text = (x, y, value, size, more = {}) => items.push({ kind: 'text', x, y, text: value, size, fill: COLORS.ink, ...more });
   const middle = PAGE.width / 2;
 
-  items.push({ kind: 'rect', x: 24, y: 24, w: PAGE.width - 48, h: PAGE.height - 48, r: 18, stroke: COLORS.line, sw: 3 });
-  text(middle, 150, name, Math.min(96, (96 * 1900) / Math.max(1, measure(name, 96))), { font: 'amiri', bold: true, fill: COLORS.gold });
+  const dot = (x, y, radius, fill) => items.push({ kind: 'rect', x: x - radius, y: y - radius, w: radius * 2, h: radius * 2, r: radius, fill });
+  const band = HEAD.height - HEAD.band;
+  items.push({ kind: 'rect', x: 0, y: 0, w: PAGE.width, h: HEAD.height, fill: COLORS.main });
+  items.push({ kind: 'rect', x: 0, y: band, w: PAGE.width, h: HEAD.band, fill: COLORS.dark });
+  for (let x = 25; x < PAGE.width; x += 50) dot(x, band + HEAD.band / 2, 9, COLORS.lamp);
+  const door = { x: PAGE.width - 80 - 140, y: 22, k: 1.4 };
+  DOOR.forEach(([d, fill]) => items.push({ kind: 'path', d, fill, ...door }));
+  STUDS.forEach(([x, y]) => dot(door.x + x * door.k, door.y + y * door.k, 3.4 * door.k, COLORS.main));
+  text(middle, 124, name, Math.min(96, (96 * 1760) / Math.max(1, measure(name, 96))), { font: 'title', bold: true, fill: COLORS.white });
   const { lines, size } = setStory(story, measure);
-  lines.forEach((line, i) => text(middle, 205 + (i + 1) * size * 1.75 - size * 0.6, line, size));
-  const top = 215 + lines.length * size * 1.75;
+  lines.forEach((line, i) => text(middle, HEAD.height + 20 + (i + 1) * size * 1.75 - size * 0.6, line, size));
+  const top = HEAD.height + 30 + lines.length * size * 1.75;
 
   const area = { x: 70, y: top + 10, w: PAGE.width - 140, h: PAGE.height - 110 - top - 10 };
   let best = null;
@@ -195,22 +211,26 @@ export function drawPoster({ family, rootId, name, story, when = '', measure = L
     const x = px(box.x) - (BOX_W * k) / 2, y = py(box.row) + PAD * k;
     const w = BOX_W * k, h = (box.people.length * ROW - PAD * 2) * k;
     const isRoot = box.people[0] === root;
-    items.push({ kind: 'rect', x, y, w, h, r: 7 * k, fill: isRoot ? COLORS.gold : COLORS.white });
+    items.push({ kind: 'rect', x, y, w, h, r: 7 * k, fill: isRoot ? COLORS.main : COLORS.white });
     box.people.forEach((person, i) => {
       const middleOfRow = py(box.row + i) + (ROW / 2) * k;
       if (person.gender === 'female' && !isRoot) {
-        items.push({ kind: 'rect', x: x + 3 * k, y: middleOfRow - 10 * k, w: w - 6 * k, h: 20 * k, r: 5 * k, fill: COLORS.sand });
+        items.push({ kind: 'rect', x: x + 3 * k, y: middleOfRow - 10 * k, w: w - 6 * k, h: 20 * k, r: 5 * k, fill: COLORS.peach });
       }
       const letter = 13.5 * k;
-      const fits = Math.min(1, ((BOX_W - 12) * k) / Math.max(1, measure(person.first_name, letter)));
-      const color = isRoot ? COLORS.white : person.status === 'deceased' ? COLORS.soft : COLORS.ink;
-      text(px(box.x), middleOfRow + letter * fits * 0.36, person.first_name, letter * fits, { bold: true, fill: color });
+      // Those who have died are written in the same ink as everyone, with a small mark before the name.
+      const gone = person.status === 'deceased' && !person.hidden;
+      const mark = gone ? 11 * k : 0;
+      const wide = measure(person.first_name, letter);
+      const fits = Math.min(1, ((BOX_W - 12) * k - mark) / Math.max(1, wide));
+      text(px(box.x) - mark / 2, middleOfRow + letter * fits * 0.36, person.first_name, letter * fits, { bold: true, fill: isRoot ? COLORS.white : COLORS.ink });
+      if (gone) items.push({ kind: 'path', d: 'M50 0L100 50L50 100L0 50Z', fill: isRoot ? COLORS.lamp : COLORS.main, x: px(box.x) + (wide * fits) / 2 - 3 * k, y: middleOfRow - 3.5 * k, k: 0.07 * k });
     });
-    items.push({ kind: 'rect', x, y, w, h, r: 7 * k, stroke: COLORS.line, sw: 1.4 * k });
+    items.push({ kind: 'rect', x, y, w, h, r: 7 * k, stroke: COLORS.edge, sw: 1.4 * k });
   }
 
-  const note = (value, side) => text(side(measure(value, 20) / 2 + 80), PAGE.height - 58, value, 20, { fill: COLORS.gold });
-  note('الخانة الملونة: بنات العائلة. اللون الفاتح: المتوفون، الله يرحمهم.', (inset) => PAGE.width - inset);
+  const note = (value, side) => text(side(measure(value, 20) / 2 + 80), PAGE.height - 58, value, 20, { fill: COLORS.main });
+  note('الخانة الملونة: بنات العائلة. ◆ الله يرحمهم.', (inset) => PAGE.width - inset);
   note([`${toArabicDigits(best.count)} اسم، بدون الزوجات وعيال البنات`, when].filter(Boolean).join(' · '), (inset) => inset);
   return { ...PAGE, items, count: best.count, scale: k };
 }
@@ -218,7 +238,7 @@ export function drawPoster({ family, rootId, name, story, when = '', measure = L
 /** How big the names come out when the page is printed on A3, in millimetres. */
 export const printedSize = ({ scale }) => (13.5 * scale * 420) / PAGE.width;
 
-const FONTS = { amiri: "Amiri, serif", plain: "'Noto Kufi Arabic', sans-serif" };
+const FONTS = { title: "'El Messiri', sans-serif", plain: "'Alexandria', sans-serif" };
 export const fontOf = (item) => `${item.bold ? 700 : 400} ${item.size}px ${FONTS[item.font] || FONTS.plain}`;
 
 export function paint(ctx, poster) {
@@ -227,10 +247,18 @@ export function paint(ctx, poster) {
   for (const it of poster.items) {
     if (it.kind === 'rect') {
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(it.x, it.y, it.w, it.h, it.r || 0);
+      if (it.r * 2 === it.w && it.w === it.h) ctx.arc(it.x + it.r, it.y + it.r, it.r, 0, Math.PI * 2); // a stud
+      else if (ctx.roundRect) ctx.roundRect(it.x, it.y, it.w, it.h, it.r || 0);
       else ctx.rect(it.x, it.y, it.w, it.h); // phones from before 2022
       if (it.fill) { ctx.fillStyle = it.fill; ctx.fill(); }
       if (it.stroke) { ctx.strokeStyle = it.stroke; ctx.lineWidth = it.sw; ctx.stroke(); }
+    } else if (it.kind === 'path') {
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      ctx.scale(it.k, it.k);
+      ctx.fillStyle = it.fill;
+      ctx.fill(new Path2D(it.d));
+      ctx.restore();
     } else if (it.kind === 'line') {
       ctx.beginPath();
       it.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));

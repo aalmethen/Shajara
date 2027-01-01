@@ -119,7 +119,7 @@ export function AddPerson({ tree, family, relation, of, partner, onDone, onClose
         <div>
           <Field key={added} label="الاسم" value={values.first_name} onChange={set('first_name')} autoFocus autoComplete="off" maxLength={60} hint={of ? undefined : 'ابدأ بأكبر جد تعرفه'} />
           {already.length > 0 && (
-            <div className="mt-2 rounded-xl border border-gold-line bg-sand p-3">
+            <div className="mt-2 rounded-xl border border-door bg-peach p-3">
               <p className="text-sm">موجود{gender === 'female' ? 'ة' : ''} بالشجرة؟ اختر الاسم بدل ما تضيفه مرتين:</p>
               {already.map((p) => (
                 <button key={p.id} type="button" disabled={busy} onClick={() => linkExisting(p)} className="mt-2 min-h-11 w-full rounded-lg bg-white px-3 text-start font-bold">{family.nameOf(p, 2)}</button>
@@ -137,8 +137,8 @@ export function AddPerson({ tree, family, relation, of, partner, onDone, onClose
         )}
         {!isChild && <Field label="اسم العائلة" value={values.family_name} onChange={set('family_name')} autoComplete="off" maxLength={60} placeholder={relation === 'father' ? family.familyNameOf(of) : ''} />}
 
-        <details className="rounded-xl border border-line bg-white px-4">
-          <summary className="min-h-12 content-center font-bold text-gold">تفاصيل أكثر (اختياري)</summary>
+        <details className="rounded-xl border-[1.5px] border-edge bg-white px-4">
+          <summary className="min-h-12 content-center font-bold text-door">تفاصيل أكثر (اختياري)</summary>
           <div className="space-y-4 pb-4"><Details values={values} set={set} gender={gender} /></div>
         </details>
 
@@ -156,10 +156,10 @@ function ParentField({ family, person, label, gender, value, onChange }) {
   if (current) {
     return (
       <div>
-        <p className="mb-1 text-sm font-bold text-gold">{label}</p>
-        <div className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-white ps-4">
+        <p className="mb-1 text-sm font-bold text-door">{label}</p>
+        <div className="flex min-h-12 items-center justify-between rounded-xl border-[1.5px] border-edge bg-white ps-4">
           <span>{family.nameOf(current, 1)}</span>
-          <button type="button" onClick={() => onChange(null)} className="min-h-12 rounded-xl px-4 text-gold underline">غيّر</button>
+          <button type="button" onClick={() => onChange(null)} className="min-h-12 rounded-xl px-4 text-door underline">غيّر</button>
         </div>
       </div>
     );
@@ -207,7 +207,7 @@ export function EditPerson({ tree, family, person, onDone, onClose, onDelete }) 
           <ParentField family={family} person={person} label="الأم" gender="female" value={values.mother_id} onChange={(mother_id) => setValues((v) => ({ ...v, mother_id }))} />
         </Details>
         <Button type="submit" disabled={busy} className="w-full">{busy ? 'نحفظ…' : 'حفظ'}</Button>
-        <Button look="plain" onClick={onDelete} className="w-full text-danger">حذف من الشجرة</Button>
+        <Button look="remove" onClick={onDelete} className="w-full">حذف من الشجرة</Button>
       </form>
     </Sheet>
   );
