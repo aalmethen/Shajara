@@ -166,6 +166,7 @@ export default function FrontPage({ tree, family, role, me, canEdit, askWho, act
   return (
     <>
       <Hero className="lg:hidden" title={tree.name} text={`${peopleCount(family.persons.length)} · ${generationCount(family.generations())}`} actions={actions} />
+      <h1 className="sr-only max-lg:hidden">{tree.name}</h1>
       <div className="mx-auto grid max-w-2xl gap-3 px-4 pt-4 pb-[calc(var(--tabs)+2rem)] lg:max-w-[75rem] lg:grid-cols-[19fr_30fr] lg:items-start lg:gap-6 lg:pt-7">
         <div className="grid min-w-0 gap-3 lg:gap-4.5">
           {notice}

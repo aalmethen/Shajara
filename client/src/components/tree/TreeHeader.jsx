@@ -36,9 +36,10 @@ export function MoreMenu({ items }) {
   );
 }
 
-export const SearchButton = ({ onClick }) => (
+/** `compact` leaves the word out on the narrowest phones, where it would run into the door. */
+export const SearchButton = ({ onClick, compact }) => (
   <button type="button" onClick={onClick} className="flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 font-bold text-door">
-    <Icon name="search" />ابحث
+    <Icon name="search" /><span className={compact ? 'max-[24rem]:sr-only' : undefined}>ابحث</span>
   </button>
 );
 

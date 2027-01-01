@@ -17,7 +17,7 @@ function Node({ node, isFocus, isMe, onOpen, onToggle }) {
   });
   return (
     <g transform={`translate(${node.x},${node.y})`} textAnchor="middle">
-      <g {...press(() => onOpen(person))} aria-label={[person.first_name, ...lines].join('، ')}>
+      <g {...press(() => onOpen(person))} aria-label={[person.first_name, gone && `الله يرحم${man ? 'ه' : 'ها'}`, ...lines].filter(Boolean).join('، ')}>
         <rect
           x={-BOX.width / 2} width={BOX.width} height={BOX.height} rx={man ? 12 : 34}
           fill={isFocus ? '#fde5cf' : '#ffffff'} stroke={isFocus || isMe ? '#0d5459' : '#748c8e'} strokeWidth={isFocus || isMe ? 3 : 1.5}

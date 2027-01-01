@@ -10,8 +10,8 @@ const nameKey = (slug) => `shajara_name:${slug}`;
 export function useTree(slug) {
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
-  // Something to call the tree while a sleeping server wakes up: the link's own words, or what this phone saw last time.
-  const [state, setState] = useState(() => ({ status: 'loading', name: nameIn(hash) || localStorage.getItem(nameKey(slug)) || '' }));
+  // Something to call the tree while a sleeping server wakes up: what the server said last time on this phone, or the link's own words.
+  const [state, setState] = useState(() => ({ status: 'loading', name: localStorage.getItem(nameKey(slug)) || nameIn(hash) }));
   const latest = useRef(0);
   const started = useRef(false);
   const key = useRef(''); // from a one-tap link, until it has been used
@@ -41,7 +41,7 @@ export function useTree(slug) {
       const res = await treesAPI.open(slug, { asGuest });
       if (request !== latest.current) return;
       if (res.role !== 'guest') oldLink.current = false;
-      localStorage.setItem(nameKey(slug), res.tree.name);
+      try { localStorage.setItem(nameKey(slug), res.tree.name); } catch { /* a full phone only loses the name on the next wait */ }
       setState({ status: 'ready', ...res, oldLink: oldLink.current, family: buildFamily(res.persons, res.spouses, res.tree.root_person_id) });
     } catch (err) {
       if (request !== latest.current) return;

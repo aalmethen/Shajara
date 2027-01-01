@@ -7,7 +7,7 @@ import { AddTile, Grid, PAGE, PersonCard, Section } from './parts';
 const ENDED = { divorced: 'مطلقين', widowed: 'أرمل' };
 
 /** One person in the middle of their family: parents above, children and siblings below. */
-export default function PersonView({ family, person, me, canEdit, onOpen, onAdd, onEdit, onMarriage, onKinship, onSetMe }) {
+export default function PersonView({ family, person, me, canEdit, onOpen, onAdd, onEdit, onMarriage, onKinship, onSetMe, onOpenTree }) {
   const father = family.father(person);
   const mother = family.mother(person);
   const siblings = family.siblingsOf(person);
@@ -53,12 +53,11 @@ export default function PersonView({ family, person, me, canEdit, onOpen, onAdd,
           {lifeText(person) && <p className="text-muted">{lifeText(person)}</p>}
           {person.bio && <p className="mt-3 border-t border-hair pt-3 whitespace-pre-line">{person.bio}</p>}
           <Button onClick={onKinship} className="mt-3 w-full">{isMe ? 'شلون القرابة؟' : isMan ? 'شلون يقرب لي؟' : 'شلون تقرب لي؟'}</Button>
-          {(canEdit || canBeMe) && (
-            <div className="-ms-2 mt-1 -mb-2 flex flex-wrap gap-x-2">
-              {canEdit && <Button look="plain" onClick={onEdit}>تعديل</Button>}
-              {canBeMe && <Button look="plain" onClick={onSetMe}>هذا أنا</Button>}
-            </div>
-          )}
+          <div className="-ms-3 mt-1 -mb-2 flex flex-wrap">
+            <Button look="plain" className="px-3" onClick={onOpenTree}>{isMe ? 'مكاني بالشجرة' : isMan ? 'شوفه بالشجرة' : 'شوفها بالشجرة'}</Button>
+            {canEdit && <Button look="plain" className="px-3" onClick={onEdit}>تعديل</Button>}
+            {canBeMe && <Button look="plain" className="px-3" onClick={onSetMe}>هذا أنا</Button>}
+          </div>
         </article>
 
         {homes.map((home, i) => (

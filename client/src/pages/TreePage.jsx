@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { treesAPI, errorText } from '../api/client';
 import { findKinship } from '../lib/kinship';
@@ -43,8 +43,17 @@ function OneTree({ slug }) {
   const at = params.get('p');
   // A first visit starts on the family's own page; after that the tree opens on you.
   const settled = at || family?.get(meId) || (role === 'admin' && family?.persons.length < 5);
-  const view = params.get('v') || (settled ? 'person' : 'home');
-  useEffect(() => { window.scrollTo(0, 0); }, [view, at]);
+  let view = params.get('v') || (settled ? 'person' : 'home');
+  // The question is only for someone who hasn't answered it, and never for the admin looking as a guest.
+  if (view === 'me' && family) view = preview ? 'home' : family.get(meId) ? 'person' : 'me';
+
+  const address = params.toString();
+  const page = useRef(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    // What was tapped may be gone with its screen; start the keyboard and screen readers at the top of the new one.
+    if (document.activeElement === document.body) page.current?.focus({ preventScroll: true });
+  }, [address, view]);
 
   const closeToast = useCallback(() => setToast(null), []);
 
@@ -65,11 +74,14 @@ function OneTree({ slug }) {
   const root = family.get(family.rootId);
   const person = family.get(at) || me || root;
 
-  const go = (next) => setParams(next);
+  const go = (next, options) => {
+    if (new URLSearchParams(next).toString() === address) window.scrollTo(0, 0); // the tab you are already on
+    else setParams(next, options);
+  };
   const openPerson = (p) => go({ p: p.id });
-  const openView = (v) => go(v === 'person' ? { p: person.id } : { v, p: person.id });
+  const openTree = () => go({ v: 'tree', p: person.id });
   const openKinship = (a, b) => go({ v: 'kin', ...(a ? { a: a.id } : {}), ...(b ? { b: b.id } : {}) });
-  const chooseMe = (p) => { setMe(p.id); openPerson(p); };
+  const chooseMe = (p) => { setMe(p.id); go({ p: p.id }, { replace: view === 'me' }); };
 
   const done = async (change) => {
     // Stay on this person: a small tree that grows past a few people would otherwise move to its front page.
@@ -172,7 +184,7 @@ function OneTree({ slug }) {
 
   return (
     <>
-    <div className={view === 'tree' ? 'flex h-dvh flex-col pb-(--tabs)' : 'min-h-dvh'}>
+    <div ref={page} tabIndex={-1} className={`outline-none ${view === 'tree' ? 'flex h-dvh flex-col pb-(--tabs)' : 'min-h-dvh'}`}>
       {preview && (
         <div className="on-door flex items-center justify-between gap-3 bg-ink px-4 py-1 text-white">
           <span>هذا اللي يشوفه الضيف</span>
@@ -200,21 +212,23 @@ function OneTree({ slug }) {
           canEdit={isAdmin && !preview}
           askWho={!me && !preview}
           notice={notice}
-          actions={<><MoreMenu items={menu} />{(me || preview) && <SearchButton onClick={openSearch} />}</>}
+          actions={<>{(me || preview) && <SearchButton compact onClick={openSearch} />}<MoreMenu items={menu} /></>}
           onPick={chooseMe}
           onForget={() => setMe(null)}
           onBrowse={() => openPerson(me || root)}
-          onOpenTree={() => openView('tree')}
+          onOpenTree={openTree}
           onDone={done}
         />
       )}
       {view === 'me' && (
         <div className={`${PAGE} pt-4`}>
+          <h1 className="sr-only">{tree.name}</h1>
           <WhoAreYou family={family} onPick={chooseMe} onSkip={() => openPerson(root)} />
         </div>
       )}
       {view === 'search' && (
         <div className={`${PAGE} pt-3.5`}>
+          <h1 className="sr-only">ابحث بالشجرة</h1>
           <PersonSearch family={family} me={me} onPick={openPerson} label="ابحث بالشجرة" hideLabel placeholder="الاسم، أو القرابة" autoFocus page />
           <p className="mt-4 text-center text-muted">تقدر تكتب القرابة بعد، مثل: «زوجة أحمد» أو «عيال بدر».</p>
         </div>
@@ -259,6 +273,7 @@ function OneTree({ slug }) {
             onMarriage={(marriage) => setSheet({ type: 'marriage', marriage })}
             onKinship={() => (me?.id === person.id ? openKinship(me, null) : openKinship(me, person))}
             onSetMe={() => chooseMe(person)}
+            onOpenTree={openTree}
           />
         </>
       )}

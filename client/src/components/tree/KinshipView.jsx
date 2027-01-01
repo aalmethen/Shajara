@@ -125,6 +125,7 @@ export default function KinshipView({ family, tree, a, b, kin, me, onChange, onO
           <div className="mt-7 flex flex-col gap-2.5">
             <Button as="a" href={whatsAppUrl(message)} target="_blank" rel="noopener noreferrer">أرسل النتيجة بالواتساب</Button>
             <Button look="outline" onClick={() => onChange(a, null)}>اختر شخص ثاني</Button>
+            <Button look="plain" onClick={() => onChange(null, b)}>غيّر الشخص الأول</Button>
           </div>
         </div>
       </>

@@ -24,9 +24,9 @@ export function Loading({ name, text = 'نفتح لك الشجرة', onRetry }) 
         <p className="text-lg font-bold text-glow">{text}</p>
         {waited > 4000 && <p className="text-peach">{long ? 'طوّلت شوي. خلك معنا، أو جرّب مرة ثانية' : 'أول فتحة اليوم تاخذ لين دقيقة'}</p>}
       </div>
-      <div aria-hidden="true" className="mt-6 flex gap-[11px] rounded-[20px] bg-door-dark px-4 py-3.5">
+      <div aria-hidden="true" className="mt-6 flex gap-1.5 rounded-[20px] min-[23rem]:gap-[11px] bg-door-dark px-4 py-3.5">
         {Array.from({ length: STUDS }, (_, i) => (
-          <span key={i} className={`size-3 rounded-full transition-colors duration-500 ${i < lit ? 'bg-lamp' : 'bg-[#3c6a6d]'}`} />
+          <span key={i} className={`size-3 shrink-0 rounded-full transition-colors duration-500 ${i < lit ? 'bg-lamp' : 'bg-[#3c6a6d]'}`} />
         ))}
       </div>
       {long && onRetry && <Button look="light" className="mt-6" onClick={() => { setSince(Date.now()); setWaited(0); onRetry(); }}>جرّب مرة ثانية</Button>}

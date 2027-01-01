@@ -15,11 +15,16 @@ const OUTSIDERS = [
 ];
 
 function CopyButton({ text, look = 'plain', className, children }) {
-  const [done, setDone] = useState(false);
+  const [state, setState] = useState('');
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 2000); } catch { setDone(false); }
+    try { await navigator.clipboard.writeText(text); setState('done'); setTimeout(() => setState(''), 2000); } catch { setState('refused'); }
   };
-  return <Button look={look} className={className} onClick={copy}>{done ? 'انتسخ' : children}</Button>;
+  return (
+    <>
+      <Button look={look} className={className} onClick={copy}>{state === 'done' ? 'انتسخ' : children}</Button>
+      {state === 'refused' && <p role="status" className="my-2 text-sm">ما قدرنا ننسخه. انسخه بيدك: <span dir="ltr" className="inline-block rounded-lg bg-peach px-2 break-all select-all">{text}</span></p>}
+    </>
+  );
 }
 
 const SendButton = ({ tree, url, ...props }) => (
@@ -46,7 +51,7 @@ function Relative({ tree, link }) {
         <SendButton tree={tree} url={link}>أرسل الرابط بالواتساب</SendButton>
         <CopyButton look="outline" text={link}>انسخ الرابط</CopyButton>
       </div>
-      <p className="mt-3.5 text-center text-sm text-muted">رابط العائلة اللي يفتح بدون رمز عند مسؤول الشجرة.</p>
+      {tree.visibility === 'family' && <p className="mt-3.5 text-center text-sm text-muted">رابط العائلة اللي يفتح بدون رمز عند مسؤول الشجرة.</p>}
     </>
   );
 }
@@ -87,7 +92,7 @@ export default function ShareView({ tree, role, onChanged, onPreview, ...given }
       )}
 
       <section className="mt-2.5 rounded-2xl border border-hair bg-white px-4 py-2">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-bold">رمز العائلة</h2>
             <p dir="ltr" className="text-2xl font-bold tracking-wider text-door">{groupCode(familyCode)}</p>

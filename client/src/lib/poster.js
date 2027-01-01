@@ -247,7 +247,8 @@ export function paint(ctx, poster) {
   for (const it of poster.items) {
     if (it.kind === 'rect') {
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(it.x, it.y, it.w, it.h, it.r || 0);
+      if (it.r * 2 === it.w && it.w === it.h) ctx.arc(it.x + it.r, it.y + it.r, it.r, 0, Math.PI * 2); // a stud
+      else if (ctx.roundRect) ctx.roundRect(it.x, it.y, it.w, it.h, it.r || 0);
       else ctx.rect(it.x, it.y, it.w, it.h); // phones from before 2022
       if (it.fill) { ctx.fillStyle = it.fill; ctx.fill(); }
       if (it.stroke) { ctx.strokeStyle = it.stroke; ctx.lineWidth = it.sw; ctx.stroke(); }

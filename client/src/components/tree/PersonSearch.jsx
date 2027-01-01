@@ -10,7 +10,7 @@ function KinTag({ family, me, person }) {
 
 /**
  * Type a name or a relation, tap the person. `filter` narrows who can be chosen; `me` adds how each is related to you.
- * `page`: the search is the whole screen, so the names found sit under the field instead of over what follows.
+ * `dark`: in the header, where the field is narrower than the names it finds. `page`: the search is the whole screen, so the names found sit under the field instead of over what follows.
  */
 export default function PersonSearch({ family, onPick, label, hideLabel, placeholder = 'اكتب الاسم', filter, me, autoFocus, dark, page }) {
   const id = useId();
@@ -40,7 +40,7 @@ export default function PersonSearch({ family, onPick, label, hideLabel, placeho
         className={`min-h-[3.25rem] w-full rounded-xl bg-white px-3.5 text-base text-ink placeholder:text-muted ${edge}`}
       />
       {searching && (
-        <div className={`rounded-2xl border-[1.5px] border-edge bg-white text-start text-ink ${page ? 'mt-2.5' : 'absolute inset-x-0 top-full z-30 mt-1 max-h-[55dvh] overflow-y-auto shadow-lg'}`}>
+        <div className={`rounded-2xl border-[1.5px] border-edge bg-white text-start text-ink ${page ? 'mt-2.5' : `absolute top-full z-30 mt-1 max-h-[55dvh] overflow-y-auto shadow-lg ${dark ? 'end-0 w-96' : 'inset-x-0'}`}`}>
           {found.length ? (
             <ul>
               {found.map((p) => (

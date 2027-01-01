@@ -15,7 +15,7 @@
   --color-danger: #a8261f;
   --font-sans: 'Alexandria', 'Noto Kufi Arabic', sans-serif;
   --font-title: 'El Messiri', 'Alexandria', sans-serif;
-  --text-sm: 0.9375rem;       /* 15px, the smallest text outside the tabs */
+  --text-sm: 0.9375rem;       /* 15px, the smallest text on the pages; only the boxes of the full tree go smaller */
   --text-sm--line-height: 1.5;
   --radius-btn: 14px;
 }
