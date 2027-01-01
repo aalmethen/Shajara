@@ -2,7 +2,7 @@
 # In Render: New > Blueprint, pick this repository and branch.
 services:
   - type: web
-    name: shajara
+    name: shajara-family
     runtime: node
     plan: free
     region: frankfurt
