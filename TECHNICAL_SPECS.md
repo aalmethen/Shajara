@@ -2,6 +2,8 @@
 
 > Family Tree Platform for Arab Families
 
+> **Out of date.** This describes the February 2026 version. For how the app works now, see [README.md](README.md).
+
 ---
 
 ## Table of Contents
@@ -1130,7 +1132,7 @@ npm run dev
 
 | Email | Password | Role |
 |-------|----------|------|
-| `admin@shajara.app` | `admin123` | Admin of al-fendi tree |
+| `admin@shajara.app` | `SEED_ADMIN_PASSWORD` from your environment | Admin of al-fendi tree |
 
 ### Sample tree
 
