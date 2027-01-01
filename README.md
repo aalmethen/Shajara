@@ -46,14 +46,16 @@ Run `npm run migrate` on that empty database first. Never point the tests at a r
 
 ## Putting this release live
 
-Older versions don't work with the new database, so do all of these together.
+`render.yaml` describes one free Render service that runs the whole app: the API, and the built site next to it. Older versions don't work with the new database, so keep this order.
 
-1. Replace the database password, and back the database up.
-2. Restore the backup to a second database, run `npm run migrate` on it, and check it with the queries below.
-3. Set `JWT_SECRET` and `SIGNUP_CODE` on the server. Everyone has to log in again.
-4. Change each admin's password: `NEW_PASSWORD='...' npm run set-password -- someone@example.com`. The old sample password is refused.
-5. Run `npm run migrate` on the real database, then deploy the server, then the site.
-6. Send each family its new link and code from **مشاركة الشجرة**.
+1. Copy the database (a Neon branch), run the upgrade on the copy, and check it with the queries below.
+2. In Render, **New > Blueprint**, pick this repository and the `first-release` branch, and give it the copy's connection string. Try everything there.
+3. Replace the real database's password. That cuts off any older server still running.
+4. Copy the database again as the way back, then run the upgrade on the real one.
+5. Put the real connection string in the service's `DATABASE_URL`, and deploy.
+6. Change each admin's password: `NEW_PASSWORD='...' npm run set-password -- someone@example.com`. The old sample password is refused.
+7. Point the rewrite in `client/vercel.json` at the new service, then merge. Vercel deploys `main`.
+8. Send each family its new link and code from **مشاركة الشجرة**, and delete the test copy.
 
 Migration 011 closes every tree, gives each one a code, and removes the accounts that could open every family.
 
@@ -67,7 +69,7 @@ SELECT count(*) FROM persons c JOIN persons p ON p.id IN (c.father_id, c.mother_
  WHERE c.home_tree_id IS DISTINCT FROM p.home_tree_id;
 ```
 
-To go back, restore the backup and deploy the previous version.
+To go back before step 7, restore the real database from the copy made in step 4. The site on `main` hasn't changed yet.
 
 ## Where things are
 
