@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { buildFamily } from './family.js';
 import { findKinship } from './kinship.js';
 import { searchPeople, normalize } from './arabic.js';
-import { readTreeLink, groupCode } from './share.js';
+import { keyIn, readTreeLink, groupCode } from './share.js';
+import { connections, searchFamily } from './relations.js';
+import { drawPoster, packTree } from './poster.js';
 
 // An invented family. id: [name, gender, father, mother, family name]
 const PEOPLE = {
@@ -146,4 +148,69 @@ test('a spreadsheet is read the way Excel writes it', async () => {
   assert.deepEqual(p, { first_name: 'هيا', gender: 'female', status: 'deceased', bio: 'سطر, أول\nسطر "ثاني"' });
   assert.equal(parseCSV(generateTemplate()).persons.length, 1);
   assert.equal(parseCSV('الاسم,الجنس\nأحمد,ذكر\n,ذكر').errors.length, 1);
+});
+
+test('the one-tap link carries a key that a plain link does not', () => {
+  assert.equal(keyIn('https://example.com/tree/abc23#k=Ab_9-x'), 'Ab_9-x');
+  assert.equal(keyIn('https://example.com/tree/abc23'), '');
+  assert.equal(readTreeLink('https://example.com/tree/abc23#k=Ab_9-x'), 'abc23');
+});
+
+test('everyone in a search says how they connect', () => {
+  const say = connections(family, 'saad');
+  const of = (id) => say(family.get(id));
+  assert.equal(of('saad'), 'أول الشجرة');
+  assert.equal(of('ahmad'), 'حفيد سعد العلاني');
+  assert.equal(of('hamad2'), 'حفيد أحمد بن حمد');
+  assert.equal(of('haya'), 'زوجة أحمد بن حمد');
+  assert.equal(of('hayadad'), 'أبو زوجة أحمد بن حمد');
+  assert.equal(of('hayabro'), 'أخو زوجة أحمد بن حمد');
+  assert.equal(of('saraboy'), 'ولد سارة بنت حمد');
+  assert.equal(of('stranger'), '');
+});
+
+test('search by relation', () => {
+  const find = (q, pool = family.persons) => searchFamily(family, pool, q).map((p) => p.id);
+  assert.deepEqual(find('زوجة أحمد'), ['haya']);
+  assert.deepEqual(find('زوج هيا'), ['ahmad']);
+  assert.deepEqual(find('زوجة حمد بن سعد'), ['fatma', 'noura']);
+  assert.deepEqual(find('ولد سارة').slice(0, 1), ['saraboy']);
+  assert.ok(find('ولد سارة').includes('sara'), 'the plain name still comes up');
+  assert.deepEqual(find('بنت أحمد').slice(0, 1), ['shaikha']);
+  assert.deepEqual(find('أم يوسف'), ['haya']);
+  assert.deepEqual(find('حفيدة بدر'), ['nasergirl']);
+  assert.deepEqual(find('أخت مشعل'), []);
+  assert.deepEqual(find('زوجة'), []);
+  assert.deepEqual(find('زوجة أحمد', family.persons.filter((p) => p.gender === 'male')), [], 'only people who may be chosen');
+  assert.deepEqual(find('constructor أحمد'), []);
+
+  const outside = buildFamily([
+    { id: 'a', first_name: 'أحمد', gender: 'male' }, { id: 'c', first_name: 'زيد', gender: 'male', mother_id: 'b' },
+    { id: 'b', first_name: 'زوجة أحمد', gender: 'female', hidden: true },
+  ], [{ id: 'm', person_a_id: 'a', person_b_id: 'b' }], 'a');
+  assert.deepEqual(searchFamily(outside, outside.persons, 'زوجة أحمد'), [], 'hidden people stay hidden');
+  assert.equal(connections(outside, 'a')(outside.get('b')), '');
+  assert.equal(connections(outside, 'a')(outside.get('c')), 'ولد زوجة أحمد');
+});
+
+test('the picture shows each person once, with no box over another, in every shape', () => {
+  const inTree = ['saad', 'hamad', 'rashid', 'ahmad', 'sara', 'khalid', 'bader', 'munira', 'yousef', 'shaikha', 'fahad', 'lulwa', 'naser', 'reem', 'hamad2', 'noura2', 'nasergirl', 'hamad2boy', 'rashidson', 'rashidgrand'];
+  for (const stack of [1, 2, 5]) for (const listFrom of [0, 1, 2, 3, Infinity]) {
+    const { boxes, count } = packTree(family, 'saad', { stack, listFrom });
+    assert.deepEqual(boxes.flatMap((b) => b.people.map((p) => p.id)).sort(), [...inTree].sort());
+    assert.equal(count, inTree.length);
+    for (const a of boxes) for (const b of boxes) {
+      const apart = a === b || Math.abs(a.x - b.x) >= 96 || a.row + a.people.length <= b.row || b.row + b.people.length <= a.row;
+      assert.ok(apart, `${a.people[0].id} over ${b.people[0].id}`);
+    }
+  }
+  const story = Array.from({ length: 300 }, () => 'كلمة').join(' ');
+  const poster = drawPoster({ family, rootId: 'saad', name: 'عائلة العلاني', story });
+  for (const it of poster.items) {
+    const ys = it.kind === 'line' ? it.points.map((p) => p[1]) : [it.y, it.y + (it.h || 0)];
+    assert.ok(Math.min(...ys) >= 0 && Math.max(...ys) <= poster.height);
+  }
+  assert.equal(poster.items.filter((i) => i.text?.includes('كلمة')).map((i) => i.text).join(' '), story, 'the whole story is there');
+  assert.ok(!drawPoster({ family, rootId: 'saad', name: 'س' }).items.some((i) => i.text?.includes('undefined')));
+  assert.equal(drawPoster({ family: buildFamily([], []), rootId: null, name: 'س' }), null);
 });

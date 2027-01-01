@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { readTreeLink } from '../lib/share';
+import { keyIn, readTreeLink } from '../lib/share';
 import Button from '../components/ui/Button';
 import Field, { Notice } from '../components/ui/Field';
 import Page from '../components/ui/Page';
@@ -15,7 +15,8 @@ export default function Home() {
   const open = (e) => {
     e.preventDefault();
     const slug = readTreeLink(link);
-    if (slug) navigate(`/tree/${encodeURIComponent(slug)}`);
+    const key = keyIn(link);
+    if (slug) navigate(`/tree/${encodeURIComponent(slug)}${key && `#k=${key}`}`);
     else setError('هذا مو رابط شجرة. انسخ الرابط كامل من الرسالة.');
   };
 

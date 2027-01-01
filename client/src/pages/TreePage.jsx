@@ -8,6 +8,7 @@ import Button from '../components/ui/Button';
 import { Loading, Toast } from '../components/ui/Status';
 import CodeGate from '../components/tree/CodeGate';
 import { DeletePerson, EditMarriage } from '../components/tree/ConfirmSheets';
+import FrontPage from '../components/tree/FrontPage';
 import FullTree from '../components/tree/FullTree';
 import ImportSheet from '../components/tree/ImportSheet';
 import KinshipView from '../components/tree/KinshipView';
@@ -16,7 +17,6 @@ import { AddPerson, EditPerson } from '../components/tree/PersonForm';
 import PersonView from '../components/tree/PersonView';
 import ShareView from '../components/tree/ShareView';
 import TreeHeader from '../components/tree/TreeHeader';
-import WhoAreYou from '../components/tree/WhoAreYou';
 
 export default function TreePage() {
   const { slug } = useParams();
@@ -26,7 +26,6 @@ export default function TreePage() {
 function OneTree({ slug }) {
   const [state, load] = useTree(slug);
   const [meId, setMe] = useMe(slug);
-  const [asked, setAsked] = useState(() => !!meId);
   const [params, setParams] = useSearchParams(); // in the address, so the phone's back button works
   const [sheet, setSheet] = useState(null);
   const [toast, setToast] = useState(null);
@@ -35,14 +34,16 @@ function OneTree({ slug }) {
   const name = tree?.name || state.name;
   useEffect(() => { if (name) document.title = name; }, [name]);
 
-  const view = params.get('v') || 'person';
   const at = params.get('p');
+  // A first visit starts on the family's own page; after that the tree opens on you.
+  const settled = at || family?.get(meId) || (role === 'admin' && family?.persons.length < 5);
+  const view = params.get('v') || (settled ? 'person' : 'home');
   useEffect(() => { window.scrollTo(0, 0); }, [view, at]);
 
   const closeToast = useCallback(() => setToast(null), []);
 
   if (status === 'loading') return <Loading />;
-  if (status === 'locked') return <CodeGate slug={slug} name={state.name} onOpen={load} />;
+  if (status === 'locked') return <CodeGate slug={slug} name={state.name} oldLink={state.oldLink} onOpen={load} />;
   if (status === 'error') {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-5 text-center">
@@ -55,14 +56,14 @@ function OneTree({ slug }) {
 
   const isAdmin = role === 'admin';
   const me = preview ? null : family.get(meId);
-  const root = family.get(tree.root_person_id) || family.persons[0];
+  const root = family.get(family.rootId);
   const person = family.get(at) || me || root;
 
   const go = (next) => setParams(next);
   const openPerson = (p) => go({ p: p.id });
   const openView = (v) => go(v === 'person' ? { p: person.id } : { v, p: person.id });
   const openKinship = (a, b) => go({ v: 'kin', ...(a ? { a: a.id } : {}), ...(b ? { b: b.id } : {}) });
-  const chooseMe = (p) => { setMe(p.id); setAsked(true); openPerson(p); };
+  const chooseMe = (p) => { setMe(p.id); openPerson(p); };
 
   const done = async (change) => { await load(); setToast(change); };
   const undo = async () => {
@@ -133,10 +134,11 @@ function OneTree({ slug }) {
 
   const unlinked = isAdmin ? family.unlinkedFrom(root.id) : [];
   const menu = [
+    { label: 'صفحة العائلة', onClick: () => go({ v: 'home' }) },
     { label: 'مشاركة الشجرة', onClick: () => go({ v: 'share' }) },
     me
-      ? { label: `أنا مو ${me.first_name}`, onClick: () => { setMe(null); setAsked(false); go({}); } }
-      : { label: 'منو أنا بالشجرة؟', onClick: () => { setAsked(false); go({}); } },
+      ? { label: `أنا مو ${me.first_name}`, onClick: () => { setMe(null); go({ v: 'home' }); } }
+      : { label: 'منو أنا بالشجرة؟', onClick: () => go({ v: 'home' }) },
     ...(isAdmin ? [
       { label: 'إضافة من ملف', onClick: () => setSheet({ type: 'import' }) },
       { label: 'نسخة احتياطية', onClick: () => backup('json') },
@@ -155,8 +157,30 @@ function OneTree({ slug }) {
           <button type="button" onClick={() => load()} className="min-h-11 rounded-lg px-3 font-bold underline">رجوع</button>
         </div>
       )}
-      <TreeHeader tree={tree} family={family} view={view} items={preview ? [] : menu} onPick={openPerson} onView={openView} />
+      <TreeHeader tree={tree} family={family} me={me} view={view} items={preview ? [] : menu} onPick={openPerson} onView={openView} />
 
+      {(view === 'person' || view === 'home') && role === 'guest' && !preview && (
+        <div className="mx-auto max-w-2xl px-4 pt-4">
+          <button type="button" onClick={() => go({ v: 'code' })} className="w-full rounded-xl border border-gold-line bg-sand px-4 py-3 text-start">
+            بعض الأسماء مخفية. من العائلة؟ <b className="underline">اكتب رمز العائلة</b>
+          </button>
+        </div>
+      )}
+      {view === 'home' && (
+        <FrontPage
+          tree={tree}
+          family={family}
+          role={role}
+          me={me}
+          canEdit={isAdmin && !preview}
+          askWho={!me && !preview}
+          onPick={chooseMe}
+          onBrowse={() => openPerson(me || root)}
+          onOpenTree={() => openView('tree')}
+          onShare={() => go({ v: 'share' })}
+          onDone={done}
+        />
+      )}
       {view === 'tree' && <FullTree family={family} rootId={root.id} focus={person} me={me} onOpen={openPerson} />}
       {view === 'kin' && <KinshipView family={family} tree={tree} a={a} b={b} me={me} onChange={openKinship} onOpen={openPerson} />}
       {view === 'share' && (
@@ -164,8 +188,9 @@ function OneTree({ slug }) {
           tree={tree}
           role={role}
           familyCode={state.familyCode}
+          familyKey={state.familyKey}
           onChanged={load}
-          onPreview={() => { load({ asGuest: true }); go({ p: root.id }); }}
+          onPreview={() => { load({ asGuest: true }); go({ v: 'home' }); }}
         />
       )}
       {view === 'unlinked' && (
@@ -177,18 +202,6 @@ function OneTree({ slug }) {
       )}
       {view === 'person' && (
         <>
-          {role === 'guest' && !preview && (
-            <div className="mx-auto max-w-2xl px-4 pt-4">
-              <button type="button" onClick={() => go({ v: 'code' })} className="w-full rounded-xl border border-gold-line bg-sand px-4 py-3 text-start">
-                بعض الأسماء مخفية. من العائلة؟ <b className="underline">اكتب رمز العائلة</b>
-              </button>
-            </div>
-          )}
-          {!asked && !preview && !(isAdmin && family.persons.length < 5) && (
-            <div className="mx-auto max-w-2xl px-4 pt-4">
-              <WhoAreYou family={family} onPick={chooseMe} onSkip={() => setAsked(true)} />
-            </div>
-          )}
           {unlinked.length > 0 && (
             <div className="mx-auto max-w-2xl px-4 pt-4">
               <button type="button" onClick={() => go({ v: 'unlinked' })} className="w-full rounded-xl border border-gold-line bg-sand px-4 py-3 text-start">

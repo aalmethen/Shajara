@@ -1,5 +1,5 @@
-/** Look-ups over one family's people and marriages. */
-export function buildFamily(persons, spouses) {
+/** Look-ups over one family's people and marriages. `rootId` is the person the tree starts from. */
+export function buildFamily(persons, spouses, rootId) {
   const byId = new Map(persons.map((p) => [p.id, p]));
   const children = new Map();
   const marriages = new Map();
@@ -19,6 +19,7 @@ export function buildFamily(persons, spouses) {
   const family = {
     persons,
     byId,
+    rootId: byId.has(rootId) ? rootId : persons[0]?.id,
     get: (id) => byId.get(id),
     father: (p) => byId.get(p.father_id),
     mother: (p) => byId.get(p.mother_id),

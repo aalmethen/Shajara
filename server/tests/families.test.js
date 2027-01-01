@@ -78,6 +78,56 @@ if (!url) {
     assert.equal((await f.open({ pass })).status, 403, 'a new code ends old passes');
   });
 
+  test('the one-tap link opens the tree until the code changes', async () => {
+    const f = await family(), other = await family();
+    await f.add('حمد', null);
+    const { familyCode, familyKey } = await f.open();
+    assert.match(familyKey, /^[0-9a-f]{24}$/);
+    assert.ok(!familyKey.includes(familyCode));
+    const enter = (key, slug = f.tree.slug) => call('POST', `/trees/${slug}/enter`, { body: { key } });
+
+    const { pass } = await enter(familyKey);
+    const inside = await f.open({ pass });
+    assert.equal(inside.role, 'family');
+    assert.equal(inside.familyKey, undefined, 'a relative never receives the link\'s key');
+    assert.equal((await f.open({ user: f.user })).role, 'admin');
+    assert.equal((await call('GET', `/trees/${f.tree.slug}?as=guest`, { user: f.user })).role, 'guest');
+    assert.equal((await enter(familyKey, other.tree.slug)).status, 403, 'it opens this family only');
+    for (const odd of ['', null, 5, {}, ['x'], familyKey.slice(1), 'ع'.repeat(24)]) assert.equal((await enter(odd)).status, 403);
+
+    const changed = await call('POST', `/trees/${f.tree.id}/new-code`, { user: f.user });
+    assert.equal((await f.open({ pass })).status, 403);
+    // An old link that a whole family keeps tapping must not lock the new code out.
+    for (let i = 0; i < 70; i++) assert.equal((await enter(familyKey)).status, 403);
+    assert.ok((await call('POST', `/trees/${f.tree.slug}/enter`, { body: { code: changed.familyCode } })).pass);
+    const fresh = (await f.open()).familyKey;
+    assert.notEqual(fresh, familyKey);
+    assert.ok((await enter(fresh)).pass);
+  });
+
+  test('the family\'s story is the admin\'s to write and the family\'s to read', async () => {
+    const f = await family(), stranger = await family();
+    await f.add('حمد', null);
+    assert.equal((await f.open()).tree.story, '', 'nothing is made up');
+    const put = (body, user = f.user) => call('PUT', `/trees/${f.tree.id}`, { user, body });
+    assert.equal((await put({ story: '  قصة للتجربة\nسطر ثاني ' })).status, 200);
+    assert.equal((await put({ story: 'غريب' }, stranger.user)).status, 403);
+    assert.equal((await put({ story: 'س'.repeat(2001) })).status, 400);
+    assert.equal((await put({ story: 5 })).status, 400);
+    await put({ visibility: 'link' });
+    assert.equal((await f.open()).tree.story, 'قصة للتجربة\nسطر ثاني', 'changing something else keeps it');
+
+    const { familyKey } = await f.open();
+    const { pass } = await call('POST', `/trees/${f.tree.slug}/enter`, { body: { key: familyKey } });
+    assert.match((await f.open({ pass })).tree.story, /^قصة/);
+    const outsider = await f.open({});
+    assert.equal(outsider.role, 'guest');
+    assert.equal(outsider.tree.story, undefined);
+    assert.equal((await call('GET', `/trees/${f.tree.slug}?as=guest`, { user: f.user })).tree.story, undefined);
+    await put({ story: ' ' });
+    assert.equal((await f.open()).tree.story, '');
+  });
+
   test('a pass or an account opens one family only', async () => {
     const a = await family(), b = await family();
     await a.add('حمد', null);

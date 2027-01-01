@@ -1,5 +1,12 @@
 export const treeLink = (slug) => `${window.location.origin}/tree/${slug}`;
 
+/**
+ * Opens a closed tree with nothing to type. Browsers never send what follows the # to a server,
+ * so the key stays out of server logs, link previews and search engines.
+ */
+export const familyLink = (slug, key) => `${treeLink(slug)}#k=${key}`;
+export const keyIn = (text) => String(text || '').match(/#k=([\w-]+)/)?.[1] || '';
+
 export const whatsAppUrl = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 export const groupCode = (code) => String(code || '').replace(/(\d{4})(?=\d)/g, '$1 ');

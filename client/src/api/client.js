@@ -48,8 +48,9 @@ export const treesAPI = {
     params: asGuest ? { as: 'guest' } : {},
     headers: localStorage.getItem(passKey(slug)) ? { 'X-Family-Pass': localStorage.getItem(passKey(slug)) } : {},
   })),
-  async enter(slug, code) {
-    const { pass } = await data(api.post(`/trees/${encodeURIComponent(slug)}/enter`, { code }));
+  /** `by` is { code } typed by hand, or { key } from the one-tap link. */
+  async enter(slug, by) {
+    const { pass } = await data(api.post(`/trees/${encodeURIComponent(slug)}/enter`, by));
     localStorage.setItem(passKey(slug), pass);
   },
   update: (id, body) => data(api.put(`/trees/${id}`, body)),

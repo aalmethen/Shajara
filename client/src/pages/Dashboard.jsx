@@ -59,7 +59,7 @@ export default function Dashboard() {
           <form onSubmit={create} className="space-y-4">
             <Notice>{error}</Notice>
             <Field label="اسم الشجرة" value={name} onChange={(e) => setName(e.target.value)} placeholder="عائلة الفلاني" maxLength={120} autoFocus required />
-            <p className="text-muted">محد يشوفها إلا اللي ترسل له الرابط ورمز العائلة.</p>
+            <p className="text-muted">محد يشوفها إلا اللي ترسل له رابط العائلة.</p>
             <Button type="submit" disabled={busy || !name.trim()} className="w-full">ابدأ</Button>
           </form>
         </Sheet>
