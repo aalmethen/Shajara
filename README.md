@@ -55,12 +55,12 @@ Older versions don't work with the new database, so do all of these together.
 5. Run `npm run migrate` on the real database, then deploy the server, then the site.
 6. Send each family its new link and code from **مشاركة الشجرة**.
 
-Migration 011 closes every tree, gives each one a code, and removes the account that could open every family.
+Migration 011 closes every tree, gives each one a code, and removes the accounts that could open every family.
 
 ```sql
 -- People no tree will show, because they never had a home tree
 SELECT count(*) FROM persons WHERE home_tree_id IS NULL;
--- Marriages and parents that cross two trees: kept in the database, no longer shown
+-- Marriages and parents that cross two trees: each tree gets its own copy of the relative it was sharing
 SELECT count(*) FROM spouses s JOIN persons a ON a.id = s.person_a_id JOIN persons b ON b.id = s.person_b_id
  WHERE a.home_tree_id IS DISTINCT FROM b.home_tree_id;
 SELECT count(*) FROM persons c JOIN persons p ON p.id IN (c.father_id, c.mother_id)

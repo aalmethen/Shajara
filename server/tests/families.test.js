@@ -338,6 +338,34 @@ if (!url) {
     assert.equal((await f.open()).spouses.length, 1);
   });
 
+  test('the upgrade gives each tree its own copy of relatives it shared with another', async () => {
+    const his = await family(), hers = await family();
+    const husband = await his.add('حمد', null, { gender: 'male' });
+    const son = await his.add('سالم', { type: 'child', of: husband.id }, { gender: 'male' });
+    const wife = await hers.add('نورة', null, { gender: 'female' });
+    // Links between trees, as the old version allowed.
+    await pool.query('ALTER TABLE persons DISABLE TRIGGER USER; ALTER TABLE spouses DISABLE TRIGGER USER');
+    await pool.query('UPDATE persons SET mother_id = $1 WHERE id = $2', [wife.id, son.id]);
+    await pool.query('INSERT INTO spouses (person_a_id, person_b_id) VALUES ($1, $2)', [wife.id, husband.id]);
+    const sql = require('fs').readFileSync(require('path').join(__dirname, '../db/migrations/011_private_families.sql'), 'utf8');
+    await pool.query(sql);
+    await pool.query('ALTER TABLE persons ENABLE TRIGGER USER; ALTER TABLE spouses ENABLE TRIGGER USER');
+
+    const a = await his.open(), b = await hers.open();
+    const hisWife = a.persons.find((p) => p.first_name === 'نورة');
+    assert.ok(hisWife && hisWife.id !== wife.id);
+    assert.equal(a.persons.find((p) => p.id === son.id).mother_id, hisWife.id);
+    assert.equal(a.spouses.length, 1);
+    assert.deepEqual(b.persons.map((p) => p.first_name).sort(), ['حمد', 'نورة'].sort());
+    assert.equal(b.spouses.length, 1);
+    assert.ok(!b.persons.some((p) => p.id === husband.id));
+
+    // The copy is an ordinary relative: editing it changes this family only.
+    const edit = await call('PUT', `/trees/${his.tree.id}/persons/${hisWife.id}`, { user: his.user, body: { first_name: 'منيرة' } });
+    assert.equal(edit.status, 200, edit.error);
+    assert.ok((await hers.open()).persons.some((p) => p.first_name === 'نورة'));
+  });
+
   test('a new code also ends the old version\'s viewer accounts', async () => {
     const f = await family(), g = await family();
     await pool.query(`INSERT INTO tree_members (user_id, family_tree_id, role) SELECT user_id, $1, 'viewer' FROM tree_members WHERE family_tree_id = $2`, [f.tree.id, g.tree.id]);
