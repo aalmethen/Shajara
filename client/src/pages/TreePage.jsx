@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { treesAPI, errorText } from '../api/client';
+import { findKinship } from '../lib/kinship';
 import { useMe, useTree } from '../hooks/useTree';
 import { saveFile } from '../lib/share';
 import { peopleCount } from '../lib/words';
 import Button from '../components/ui/Button';
+import { Hero } from '../components/ui/Door';
 import { Loading, Toast } from '../components/ui/Status';
 import CodeGate from '../components/tree/CodeGate';
 import { DeletePerson, EditMarriage } from '../components/tree/ConfirmSheets';
@@ -12,11 +14,14 @@ import FrontPage from '../components/tree/FrontPage';
 import FullTree from '../components/tree/FullTree';
 import ImportSheet from '../components/tree/ImportSheet';
 import KinshipView from '../components/tree/KinshipView';
-import { Grid, PersonCard } from '../components/tree/parts';
+import { Grid, PAGE, PageTitle, PersonCard } from '../components/tree/parts';
 import { AddPerson, EditPerson } from '../components/tree/PersonForm';
+import PersonSearch from '../components/tree/PersonSearch';
 import PersonView from '../components/tree/PersonView';
 import ShareView from '../components/tree/ShareView';
-import TreeHeader from '../components/tree/TreeHeader';
+import Tabs from '../components/tree/Tabs';
+import TreeHeader, { MoreMenu, SearchButton } from '../components/tree/TreeHeader';
+import WhoAreYou from '../components/tree/WhoAreYou';
 
 export default function TreePage() {
   const { slug } = useParams();
@@ -31,7 +36,8 @@ function OneTree({ slug }) {
   const [toast, setToast] = useState(null);
 
   const { status, tree, family, role, preview } = state;
-  const name = tree?.name || state.name;
+  // A name that only came from a link is not put on the browser's tab.
+  const name = tree?.name || (status === 'loading' ? '' : state.name);
   useEffect(() => { if (name) document.title = name; }, [name]);
 
   const at = params.get('p');
@@ -42,14 +48,14 @@ function OneTree({ slug }) {
 
   const closeToast = useCallback(() => setToast(null), []);
 
-  if (status === 'loading') return <Loading />;
+  if (status === 'loading') return <Loading name={state.name} onRetry={load} />;
   if (status === 'locked') return <CodeGate slug={slug} name={state.name} oldLink={state.oldLink} onOpen={load} />;
   if (status === 'error') {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-5 text-center">
         <p className="text-lg">{state.message}</p>
         <Button onClick={() => load()}>جرّب مرة ثانية</Button>
-        <Link to="/" className="p-2 text-gold underline">الصفحة الرئيسية</Link>
+        <Link to="/" className="p-2 font-bold text-door underline">الصفحة الرئيسية</Link>
       </main>
     );
   }
@@ -118,8 +124,8 @@ function OneTree({ slug }) {
   if (!person) {
     return (
       <>
-        <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-5 text-center">
-          <h1 className="text-3xl font-bold">{tree.name}</h1>
+        <Hero title={tree.name} />
+        <main className="mx-auto flex max-w-md flex-col items-center gap-4 px-5 pt-8 text-center">
           {isAdmin ? (
             <>
               <p className="text-lg text-muted">ابدأ بأكبر جد تعرفه، وبعدها ضيف عياله واحد واحد.</p>
@@ -138,39 +144,53 @@ function OneTree({ slug }) {
   }
 
   const unlinked = isAdmin ? family.unlinkedFrom(root.id) : [];
-  const menu = [
-    { label: 'صفحة العائلة', onClick: () => go({ v: 'home' }) },
-    { label: 'مشاركة الشجرة', onClick: () => go({ v: 'share' }) },
-    me
-      ? { label: `أنا مو ${me.first_name}`, onClick: () => { setMe(null); go({ v: 'home' }); } }
-      : { label: 'منو أنا بالشجرة؟', onClick: () => go({ v: 'home' }) },
-    ...(isAdmin ? [
-      { label: 'إضافة من ملف', onClick: () => setSheet({ type: 'import' }) },
-      { label: 'نسخة احتياطية', onClick: () => backup('json') },
-      { label: 'قائمة لإكسل', onClick: () => backup('csv') },
-      { label: 'شجراتي', to: '/dashboard' },
-    ] : []),
+  // What everyone needs is in the tabs; this is only what the admin adds.
+  const menu = isAdmin && !preview ? [
+    { label: 'إضافة من ملف', onClick: () => setSheet({ type: 'import' }) },
+    { label: 'نسخة احتياطية', onClick: () => backup('json') },
+    { label: 'قائمة لإكسل', onClick: () => backup('csv') },
+    { label: 'شجراتي', to: '/dashboard' },
+  ] : [];
+  const tabs = [
+    { id: 'home', label: 'العائلة', onClick: () => go({ v: 'home' }) },
+    // The admin looking at the guest's view is not one of the people in it.
+    ...(preview ? [] : [{ id: 'me', label: 'أنا', onClick: () => (me ? openPerson(me) : go({ v: 'me' })) }]),
+    { id: 'kin', label: 'القرابة', onClick: () => openKinship(me, null) },
+    { id: 'share', label: 'مشاركة', onClick: () => go({ v: 'share' }) },
   ];
+  const tab = { home: 'home', tree: 'home', me: 'me', kin: 'kin', share: 'share', person: me && person.id === me.id ? 'me' : '' }[view];
+  const openSearch = () => go({ v: 'search' });
+
   const a = family.get(params.get('a')), b = family.get(params.get('b'));
+  const kin = view === 'kin' && a && b ? findKinship(family, a, b) : null;
+
+  const notice = role === 'guest' && !preview && (
+    <button type="button" onClick={() => go({ v: 'code' })} className="w-full rounded-btn border-[1.5px] border-door bg-peach px-4 py-3 text-start">
+      {state.oldLink ? 'هذا الرابط قديم، فبعض الأسماء مخفية. اطلب الرابط الجديد، أو ' : 'بعض الأسماء مخفية. من العائلة؟ '}<b className="underline">اكتب رمز العائلة</b>
+    </button>
+  );
 
   return (
     <>
-    <div className={view === 'tree' ? 'flex h-dvh flex-col' : 'min-h-dvh'}>
+    <div className={view === 'tree' ? 'flex h-dvh flex-col pb-(--tabs)' : 'min-h-dvh'}>
       {preview && (
-        <div className="flex items-center justify-between gap-3 bg-gold px-4 py-1 text-white">
+        <div className="on-door flex items-center justify-between gap-3 bg-ink px-4 py-1 text-white">
           <span>هذا اللي يشوفه الضيف</span>
-          <button type="button" onClick={() => load()} className="min-h-11 rounded-lg px-3 font-bold underline">رجوع</button>
+          <button type="button" onClick={() => load()} className="min-h-11 rounded-lg px-3 font-bold text-glow underline">رجوع</button>
         </div>
       )}
-      <TreeHeader tree={tree} family={family} me={me} view={view} items={preview ? [] : menu} onPick={openPerson} onView={openView} />
+      <TreeHeader
+        tree={tree}
+        family={family}
+        me={me}
+        items={menu}
+        tabs={<Tabs inHeader tabs={tabs} at={tab} />}
+        phone={view !== 'home' && !kin}
+        onPick={openPerson}
+        onHome={() => go({ v: 'home' })}
+        onSearch={view === 'search' ? null : openSearch}
+      />
 
-      {(view === 'person' || view === 'home') && role === 'guest' && !preview && (
-        <div className="mx-auto max-w-2xl px-4 pt-4">
-          <button type="button" onClick={() => go({ v: 'code' })} className="w-full rounded-xl border border-gold-line bg-sand px-4 py-3 text-start">
-            {state.oldLink ? 'هذا الرابط قديم، فبعض الأسماء مخفية. اطلب الرابط الجديد، أو ' : 'بعض الأسماء مخفية. من العائلة؟ '}<b className="underline">اكتب رمز العائلة</b>
-          </button>
-        </div>
-      )}
       {view === 'home' && (
         <FrontPage
           tree={tree}
@@ -179,15 +199,28 @@ function OneTree({ slug }) {
           me={me}
           canEdit={isAdmin && !preview}
           askWho={!me && !preview}
+          notice={notice}
+          actions={<><MoreMenu items={menu} />{(me || preview) && <SearchButton onClick={openSearch} />}</>}
           onPick={chooseMe}
+          onForget={() => setMe(null)}
           onBrowse={() => openPerson(me || root)}
           onOpenTree={() => openView('tree')}
-          onShare={() => go({ v: 'share' })}
           onDone={done}
         />
       )}
+      {view === 'me' && (
+        <div className={`${PAGE} pt-4`}>
+          <WhoAreYou family={family} onPick={chooseMe} onSkip={() => openPerson(root)} />
+        </div>
+      )}
+      {view === 'search' && (
+        <div className={`${PAGE} pt-3.5`}>
+          <PersonSearch family={family} me={me} onPick={openPerson} label="ابحث بالشجرة" hideLabel placeholder="الاسم، أو القرابة" autoFocus page />
+          <p className="mt-4 text-center text-muted">تقدر تكتب القرابة بعد، مثل: «زوجة أحمد» أو «عيال بدر».</p>
+        </div>
+      )}
       {view === 'tree' && <FullTree family={family} rootId={root.id} focus={person} me={me} onOpen={openPerson} />}
-      {view === 'kin' && <KinshipView family={family} tree={tree} a={a} b={b} me={me} onChange={openKinship} onOpen={openPerson} />}
+      {view === 'kin' && <KinshipView family={family} tree={tree} a={a} b={b} kin={kin} me={me} onChange={openKinship} onOpen={openPerson} />}
       {view === 'share' && (
         <ShareView
           tree={tree}
@@ -199,17 +232,18 @@ function OneTree({ slug }) {
         />
       )}
       {view === 'unlinked' && (
-        <div className="mx-auto max-w-2xl px-4 py-5">
-          <h1 className="text-2xl font-bold">غير مربوطين بالشجرة</h1>
+        <div className={`${PAGE} pt-4`}>
+          <PageTitle>غير مربوطين بالشجرة</PageTitle>
           <p className="mt-1 mb-4">افتح الشخص، واختر أبوه أو أمه من «تعديل»، أو أضفه كزوج أو زوجة.</p>
           <Grid>{unlinked.map((p) => <PersonCard key={p.id} person={p} note={family.familyNameOf(p)} onOpen={openPerson} />)}</Grid>
         </div>
       )}
       {view === 'person' && (
         <>
+          {notice && <div className="mx-auto max-w-2xl px-4 pt-3">{notice}</div>}
           {unlinked.length > 0 && (
             <div className="mx-auto max-w-2xl px-4 pt-4">
-              <button type="button" onClick={() => go({ v: 'unlinked' })} className="w-full rounded-xl border border-gold-line bg-sand px-4 py-3 text-start">
+              <button type="button" onClick={() => go({ v: 'unlinked' })} className="w-full rounded-btn border-[1.5px] border-door bg-peach px-4 py-3 text-start">
                 فيه {peopleCount(unlinked.length)} غير مربوطين بالشجرة. <b className="underline">شوفهم</b>
               </button>
             </div>
@@ -225,11 +259,11 @@ function OneTree({ slug }) {
             onMarriage={(marriage) => setSheet({ type: 'marriage', marriage })}
             onKinship={() => (me?.id === person.id ? openKinship(me, null) : openKinship(me, person))}
             onSetMe={() => chooseMe(person)}
-            onShare={() => go({ v: 'share' })}
           />
         </>
       )}
     </div>
+    <Tabs tabs={tabs} at={tab} />
     {extras}
     </>
   );

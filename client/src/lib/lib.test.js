@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildFamily } from './family.js';
 import { findKinship } from './kinship.js';
 import { searchPeople, normalize } from './arabic.js';
-import { keyIn, readTreeLink, groupCode } from './share.js';
+import { familyLink, groupCode, keyIn, linkHash, nameIn, readTreeLink } from './share.js';
 import { connections, searchFamily } from './relations.js';
 import { drawPoster, packTree } from './poster.js';
 
@@ -224,4 +224,30 @@ test('the picture shows each person once, with no box over another, in every sha
   assert.equal(poster.items.filter((i) => i.text?.includes('كلمة')).map((i) => i.text).join(' '), story, 'the whole story is there');
   assert.ok(!drawPoster({ family, rootId: 'saad', name: 'س' }).items.some((i) => i.text?.includes('undefined')));
   assert.equal(drawPoster({ family: buildFamily([], []), rootId: null, name: 'س' }), null);
+});
+
+test('the one-tap link carries the name, and older links still open', () => {
+  globalThis.window = { location: { origin: 'https://example.test' } };
+  const key = '0123456789abcdef01234567';
+  for (const name of ['عائلة العلاني', 'عائلة چراغ گمر', 'A & B #k=ffff &n=zz / ?', '؟؟؟', 'x', '>>>???~~~', '<b onclick=1>سعد</b>']) {
+    const link = familyLink('k7mq2xw9pd', key, name);
+    assert.match(link, /^https:\/\/example\.test\/tree\/k7mq2xw9pd#k=[0-9a-f]{24}&n=[\w-]+$/);
+    assert.ok(!/[-_]$/.test(link), 'a chat app can drop a dash at the end');
+    assert.equal(nameIn(link), name);
+    assert.equal(keyIn(link), key);
+    assert.equal(readTreeLink(link), 'k7mq2xw9pd');
+  }
+  const old = `https://example.test/tree/k7mq2xw9pd#k=${key}`;
+  assert.deepEqual([keyIn(old), nameIn(old), readTreeLink(old)], [key, '', 'k7mq2xw9pd']);
+  assert.equal(familyLink('k7mq2xw9pd', key), old);
+  delete globalThis.window;
+});
+
+test('a name in a link is only ever a short plain text', () => {
+  const link = (bytes) => `#k=ab&n=${btoa(String.fromCharCode(...(typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+  assert.equal(nameIn(link('سعد\u202e\u0000\n\u200fبدر')), 'سعدبدر');
+  assert.equal(nameIn(link('س'.repeat(500))).length, 60);
+  assert.equal(nameIn(linkHash('ab', 'س'.repeat(500))).length, 60);
+  assert.equal(nameIn(link([0xff, 0xfe, 0x80])), '');
+  for (const broken of ['#k=ab&n=', '#k=ab&n=a', '#k=ab&n=%D8', '#n=c2Fk', '', null, undefined]) assert.equal(nameIn(broken), '');
 });

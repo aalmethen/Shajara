@@ -49,7 +49,7 @@ export function EditMarriage({ tree, family, marriage, onDone, onClose }) {
         <Notice>{error}</Notice>
         <Choice label="الحالة" value={status} onChange={setStatus} options={[{ value: 'married', label: 'متزوجين' }, { value: 'divorced', label: 'مطلقين' }, { value: 'widowed', label: 'أرمل' }]} />
         <Button disabled={busy || status === marriage.status} className="w-full" onClick={() => run(() => spousesAPI.edit(tree.id, marriage.id, { status }), 'انحفظ التعديل')}>حفظ</Button>
-        <Button look="plain" disabled={busy} className="w-full text-danger" onClick={() => run(() => spousesAPI.remove(tree.id, marriage.id), 'انشال الزواج')}>مسجّل بالغلط؟ شيل الزواج</Button>
+        <Button look="remove" disabled={busy} className="w-full" onClick={() => run(() => spousesAPI.remove(tree.id, marriage.id), 'انشال الزواج')}>مسجّل بالغلط؟ شيل الزواج</Button>
       </div>
     </Sheet>
   );

@@ -36,13 +36,13 @@ export function layoutTree(family, rootId, { collapsed = new Set(), withDaughter
     const word = person.gender === 'male' ? (spouses.length > 1 ? 'زوجاته' : 'زوجته') : 'زوجها';
     return {
       person,
-      spouseLine: spouses.length ? cut(`${word}: ${spouses.join('، ')}`, 24) : '',
+      spouseLine: spouses.length ? cut(`${word}: ${spouses.join('، ')}`, 20) : '',
       hiddenKids: collapsed.has(person.id) ? all.length : 0,
       hasKids: all.length > 0,
       children: collapsed.has(person.id) ? [] : sorted.map((c) => {
         const node = build(c);
         const mother = manyWives && family.mother(c);
-        if (mother && !mother.hidden) node.motherLine = cut(`من ${mother.first_name}`, 24);
+        if (mother && !mother.hidden) node.motherLine = cut(`من ${mother.first_name}`, 20);
         return node;
       }),
     };

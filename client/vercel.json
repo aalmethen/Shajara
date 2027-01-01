@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "first-release": false,
-      "easier-to-share": false
+      "easier-to-share": false,
+      "the-door": false
     }
   },
   "rewrites": [

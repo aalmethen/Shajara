@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { peopleCount } from '../lib/words';
 import Button from '../components/ui/Button';
 import Field, { Notice } from '../components/ui/Field';
+import Door from '../components/ui/Door';
 import Page from '../components/ui/Page';
 import Sheet from '../components/ui/Sheet';
 
@@ -37,16 +38,17 @@ export default function Dashboard() {
   return (
     <Page
       title="شجراتي"
-      actions={<button type="button" onClick={() => { logout(); navigate('/'); }} className="min-h-11 rounded-lg px-3 text-[#e3cf9b]">خروج</button>}
+      actions={<button type="button" onClick={() => { logout(); navigate('/'); }} className="min-h-11 rounded-lg px-3 font-bold text-glow">خروج</button>}
     >
       {!adding && <Notice>{error}</Notice>}
       {trees === null && <p role="status" className="text-muted">لحظة…</p>}
       <ul className="space-y-3">
         {trees?.map((tree) => (
           <li key={tree.id}>
-            <Link to={`/tree/${tree.slug}`} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4 hover:bg-sand">
-              <span><b className="block text-lg">{tree.name}</b><span className="text-muted">{peopleCount(tree.person_count)}</span></span>
-              <span className="shrink-0 rounded-full bg-sand px-3 py-1 text-sm font-bold text-gold-dark">{tree.role === 'admin' ? 'مسؤول' : 'عضو'}</span>
+            <Link to={`/tree/${tree.slug}`} className="flex items-center justify-between gap-3 rounded-2xl border-[1.5px] border-edge bg-white p-4 hover:bg-peach">
+              <Door small onLight className="size-10.5" />
+              <span className="min-w-0 flex-1"><b className="block font-title text-[1.3125rem] leading-normal break-words">{tree.name}</b><span className="text-sm text-muted">{peopleCount(tree.person_count)}</span></span>
+              <span className="shrink-0 rounded-full bg-peach px-3 py-1 text-sm font-bold text-door">{tree.role === 'admin' ? 'مسؤول' : 'عضو'}</span>
             </Link>
           </li>
         ))}

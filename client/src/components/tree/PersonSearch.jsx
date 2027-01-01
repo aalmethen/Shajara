@@ -5,11 +5,14 @@ import { lifeText } from '../../lib/words';
 
 function KinTag({ family, me, person }) {
   const phrase = me.id === person.id ? 'أنت' : findKinship(family, me, person)?.phrase;
-  return phrase ? <span className="shrink-0 rounded-full bg-sand px-2.5 text-sm font-bold text-gold-dark">{phrase}</span> : null;
+  return phrase ? <span className="shrink-0 rounded-full bg-peach px-3 py-0.5 text-sm font-bold text-door">{phrase}</span> : null;
 }
 
-/** Type a name or a relation, tap the person. `filter` narrows who can be chosen; `me` adds how each is related to you. */
-export default function PersonSearch({ family, onPick, label, hideLabel, placeholder = 'اكتب الاسم', filter, me, autoFocus, dark }) {
+/**
+ * Type a name or a relation, tap the person. `filter` narrows who can be chosen; `me` adds how each is related to you.
+ * `page`: the search is the whole screen, so the names found sit under the field instead of over what follows.
+ */
+export default function PersonSearch({ family, onPick, label, hideLabel, placeholder = 'اكتب الاسم', filter, me, autoFocus, dark, page }) {
   const id = useId();
   const [query, setQuery] = useState('');
   const pool = filter ? family.persons.filter(filter) : family.persons;
@@ -17,10 +20,11 @@ export default function PersonSearch({ family, onPick, label, hideLabel, placeho
   const searching = !!query.trim();
   const howConnected = useMemo(() => (searching ? connections(family, family.rootId) : null), [family, searching]);
   const pick = (person) => { setQuery(''); onPick(person); };
+  const edge = page ? 'border-2 border-door' : dark ? 'border border-white' : 'border-[1.5px] border-edge';
 
   return (
     <div className="relative">
-      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'mb-1 block text-sm font-bold text-gold'}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'mb-1 block text-sm font-bold text-door'}>{label}</label>
       <input
         id={id}
         type="search"
@@ -33,20 +37,20 @@ export default function PersonSearch({ family, onPick, label, hideLabel, placeho
           if (e.key === 'Enter') { e.preventDefault(); if (found[0]) pick(found[0]); }
           if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); }
         }}
-        className={`min-h-12 w-full rounded-xl border bg-white px-4 text-base text-ink placeholder:text-muted ${dark ? 'border-white' : 'border-line'}`}
+        className={`min-h-[3.25rem] w-full rounded-xl bg-white px-3.5 text-base text-ink placeholder:text-muted ${edge}`}
       />
       {searching && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 max-h-[55dvh] overflow-y-auto rounded-xl border border-line bg-white text-ink shadow-lg">
+        <div className={`rounded-2xl border-[1.5px] border-edge bg-white text-start text-ink ${page ? 'mt-2.5' : 'absolute inset-x-0 top-full z-30 mt-1 max-h-[55dvh] overflow-y-auto shadow-lg'}`}>
           {found.length ? (
             <ul>
               {found.map((p) => (
-                <li key={p.id} className="border-b border-line last:border-0">
-                  <button type="button" onClick={() => pick(p)} className="block min-h-12 w-full px-4 py-2 text-start hover:bg-sand">
+                <li key={p.id} className="border-b border-hair last:border-0">
+                  <button type="button" onClick={() => pick(p)} className="block min-h-12 w-full rounded-2xl px-4 py-2 text-start hover:bg-peach">
                     <span className="flex items-start justify-between gap-2">
-                      <span className="font-bold">{family.nameOf(p, 2)}</span>
+                      <span className="text-[1.0625rem] font-bold">{family.nameOf(p, 2)}</span>
                       {me && <KinTag family={family} me={me} person={p} />}
                     </span>
-                    <span className="block text-sm text-gold">{howConnected(p)}</span>
+                    <span className="block text-sm text-door">{howConnected(p)}</span>
                     {lifeText(p) && <span className="block text-sm text-muted">{lifeText(p)}</span>}
                   </button>
                 </li>

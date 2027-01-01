@@ -2,12 +2,12 @@ import { useMemo } from 'react';
 import { findKinship } from '../../lib/kinship';
 import { kidsText, lifeText, their } from '../../lib/words';
 import Button from '../ui/Button';
-import { AddTile, BottomBar, Grid, PersonCard, Section } from './parts';
+import { AddTile, Grid, PAGE, PersonCard, Section } from './parts';
 
 const ENDED = { divorced: 'مطلقين', widowed: 'أرمل' };
 
 /** One person in the middle of their family: parents above, children and siblings below. */
-export default function PersonView({ family, person, me, canEdit, onOpen, onAdd, onEdit, onMarriage, onKinship, onSetMe, onShare }) {
+export default function PersonView({ family, person, me, canEdit, onOpen, onAdd, onEdit, onMarriage, onKinship, onSetMe }) {
   const father = family.father(person);
   const mother = family.mother(person);
   const siblings = family.siblingsOf(person);
@@ -17,6 +17,7 @@ export default function PersonView({ family, person, me, canEdit, onOpen, onAdd,
   const kin = useMemo(() => (me && !isMe ? findKinship(family, me, person) : null), [family, me, person, isMe]);
   const canBeMe = !isMe && !person.hidden && person.status !== 'deceased';
   const nasab = family.nasabOf(person);
+  const parentNote = (p, word) => (p.status === 'deceased' && !p.hidden ? `${word} · الله يرحم${their(p)}` : word);
 
   const kidsNote = (p) => kidsText(p, family.childrenOf(p)) || (p.status === 'deceased' ? lifeText(p).split(' · ')[0] : '');
   const halves = new Set(siblings.map((s) => s.mother_id)).size > 1 || siblings.some((s) => s.mother_id !== person.mother_id);
@@ -32,28 +33,28 @@ export default function PersonView({ family, person, me, canEdit, onOpen, onAdd,
   };
 
   return (
-    <>
-      <div className="mx-auto max-w-2xl px-4 pt-4 pb-32">
+      <div className={`${PAGE} pt-3`}>
         {(father || mother || canEdit) && (
           <div className="mb-2 grid grid-cols-2 gap-2">
-            {father ? <PersonCard person={father} note="▲ الأب" onOpen={onOpen} /> : canEdit ? <AddTile onClick={() => onAdd('father')}>+ أضف الأب</AddTile> : <span />}
-            {mother ? <PersonCard person={mother} note="▲ الأم" onOpen={onOpen} /> : canEdit ? <AddTile onClick={() => onAdd('mother')}>+ أضف الأم</AddTile> : <span />}
+            {father ? <PersonCard person={father} note={parentNote(father, 'الأب')} onOpen={onOpen} /> : canEdit ? <AddTile onClick={() => onAdd('father')}>+ أضف الأب</AddTile> : <span />}
+            {mother ? <PersonCard person={mother} note={parentNote(mother, 'الأم')} onOpen={onOpen} /> : canEdit ? <AddTile onClick={() => onAdd('mother')}>+ أضف الأم</AddTile> : <span />}
           </div>
         )}
 
-        <article className="rounded-2xl border-2 border-gold-line bg-white p-5">
+        <article className="rounded-2xl border-2 border-door bg-white px-4.5 pt-3 pb-3.5">
           <div className="flex items-start justify-between gap-3">
             <h1 className="text-2xl font-bold">{family.shortName(person)}</h1>
-            {isMe && <span className="shrink-0 rounded-full bg-sand px-3 py-1 text-sm font-bold text-gold-dark">أنت</span>}
+            {isMe && <span className="shrink-0 rounded-full bg-peach px-4 py-1 font-bold text-door">أنت</span>}
             {kin && (
-              <button type="button" onClick={onKinship} className="min-h-11 shrink-0 rounded-full bg-sand px-4 font-bold text-gold-dark hover:bg-line">{kin.phrase}</button>
+              <button type="button" onClick={onKinship} className="min-h-11 shrink-0 rounded-full bg-peach px-4 font-bold text-door hover:bg-hair">{kin.phrase}</button>
             )}
           </div>
-          {nasab !== family.shortName(person) && <p className="mt-1 font-amiri text-xl leading-loose">{nasab}</p>}
+          {nasab !== family.shortName(person) && <p className="font-title text-[1.3125rem] leading-relaxed font-bold text-door">{nasab}</p>}
           {lifeText(person) && <p className="text-muted">{lifeText(person)}</p>}
-          {person.bio && <p className="mt-3 border-t border-line pt-3 whitespace-pre-line">{person.bio}</p>}
+          {person.bio && <p className="mt-3 border-t border-hair pt-3 whitespace-pre-line">{person.bio}</p>}
+          <Button onClick={onKinship} className="mt-3 w-full">{isMe ? 'شلون القرابة؟' : isMan ? 'شلون يقرب لي؟' : 'شلون تقرب لي؟'}</Button>
           {(canEdit || canBeMe) && (
-            <div className="mt-3 -mb-2 flex flex-wrap gap-x-2 border-t border-line pt-2">
+            <div className="-ms-2 mt-1 -mb-2 flex flex-wrap gap-x-2">
               {canEdit && <Button look="plain" onClick={onEdit}>تعديل</Button>}
               {canBeMe && <Button look="plain" onClick={onSetMe}>هذا أنا</Button>}
             </div>
@@ -67,13 +68,13 @@ export default function PersonView({ family, person, me, canEdit, onOpen, onAdd,
               <span className="flex flex-wrap items-center gap-x-2">
                 {kidsTitle(home)}
                 {home.partner && (
-                  <button type="button" onClick={() => onOpen(home.partner)} className="min-h-11 rounded-lg px-1 text-ink underline decoration-gold-line underline-offset-4">
+                  <button type="button" onClick={() => onOpen(home.partner)} className="min-h-11 rounded-lg px-1 text-ink underline decoration-door underline-offset-4">
                     {home.partner.hidden ? home.partner.first_name : family.nameOf(home.partner, 0)}
                   </button>
                 )}
                 {ENDED[home.marriage?.status] && <span className="text-sm font-normal text-muted">({ENDED[home.marriage.status]})</span>}
                 {canEdit && home.marriage && (
-                  <button type="button" onClick={() => onMarriage(home.marriage)} className="ms-auto min-h-11 rounded-lg px-2 text-sm font-normal text-gold underline">الزواج</button>
+                  <button type="button" onClick={() => onMarriage(home.marriage)} className="ms-auto min-h-11 rounded-lg px-2 text-sm font-normal text-door underline">الزواج</button>
                 )}
               </span>
             )}
@@ -102,11 +103,5 @@ export default function PersonView({ family, person, me, canEdit, onOpen, onAdd,
           </Section>
         )}
       </div>
-
-      <BottomBar>
-        <Button onClick={onKinship}>{isMe ? 'شلون القرابة؟' : isMan ? 'شلون يقرب لي؟' : 'شلون تقرب لي؟'}</Button>
-        <Button look="outline" onClick={onShare}>مشاركة</Button>
-      </BottomBar>
-    </>
   );
 }

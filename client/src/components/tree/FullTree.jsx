@@ -7,7 +7,7 @@ function Node({ node, isFocus, isMe, onOpen, onToggle }) {
   const { person, spouseLine, motherLine, hasKids, hiddenKids } = node;
   const lines = [motherLine, spouseLine].filter(Boolean);
   const man = person.gender === 'male';
-  const gone = person.status === 'deceased';
+  const gone = person.status === 'deceased' && !person.hidden;
   const press = (action) => ({
     role: 'button',
     tabIndex: 0,
@@ -20,20 +20,20 @@ function Node({ node, isFocus, isMe, onOpen, onToggle }) {
       <g {...press(() => onOpen(person))} aria-label={[person.first_name, ...lines].join('، ')}>
         <rect
           x={-BOX.width / 2} width={BOX.width} height={BOX.height} rx={man ? 12 : 34}
-          fill={isFocus ? '#f1e8d0' : '#ffffff'} stroke={isFocus || isMe ? '#b8860b' : '#cbbd97'} strokeWidth={isFocus || isMe ? 3 : 1.5}
+          fill={isFocus ? '#fde5cf' : '#ffffff'} stroke={isFocus || isMe ? '#0d5459' : '#748c8e'} strokeWidth={isFocus || isMe ? 3 : 1.5}
         />
-        <text y={[42, 33, 24][lines.length]} fontSize="16" fontWeight="700" fill={gone ? '#5b6475' : '#14213d'}>
-          {person.first_name}{isMe ? ' (أنت)' : ''}
+        <text y={[42, 33, 24][lines.length]} fontSize="16" fontWeight="700" fill="#12292c">
+          {gone && <tspan fontSize="11" fill="#0d5459">◆ </tspan>}{person.first_name}{isMe ? ' (أنت)' : ''}
         </text>
         {lines.map((line, i) => (
-          <text key={line} y={(lines.length === 1 ? 53 : 41) + i * 15} fontSize="11.5" fill="#5b6475">{line}</text>
+          <text key={line} y={(lines.length === 1 ? 54 : 43) + i * 16} fontSize="12.5" fill="#4c6163">{line}</text>
         ))}
       </g>
       {hasKids && (
         <g {...press(() => onToggle(person.id))} transform={`translate(0,${BOX.height + 5})`} aria-label={hiddenKids ? `افتح عيال ${person.first_name}` : `سكّر عيال ${person.first_name}`}>
           <circle r="20" fill="transparent" />
-          <circle r="12" fill={hiddenKids ? '#7a5908' : '#ffffff'} stroke="#7a5908" strokeWidth="1.5" />
-          <text y="5" fontSize="13" fontWeight="700" fill={hiddenKids ? '#ffffff' : '#7a5908'}>{hiddenKids ? toArabicDigits(hiddenKids) : '−'}</text>
+          <circle r="12" fill={hiddenKids ? '#0d5459' : '#ffffff'} stroke="#0d5459" strokeWidth="1.5" />
+          <text y="5" fontSize="13" fontWeight="700" fill={hiddenKids ? '#ffffff' : '#0d5459'}>{hiddenKids ? toArabicDigits(hiddenKids) : '−'}</text>
         </g>
       )}
     </g>
@@ -87,7 +87,7 @@ export default function FullTree({ family, rootId, focus, me, onOpen }) {
     moveTo({ k: view.k, x: view.x + view.k * (before.x - after.x), y: view.y + view.k * (before.y - after.y) });
   };
 
-  const button = 'flex size-12 items-center justify-center rounded-xl border border-line bg-white text-2xl font-bold text-gold';
+  const button = 'flex size-12 items-center justify-center rounded-xl border-[1.5px] border-edge bg-white text-2xl font-bold text-door';
   return (
     <div ref={frame} className="relative min-h-0 flex-1 overflow-hidden">
       <svg ref={svg} width={size?.width || 0} height={size?.height || 0} className="touch-none" direction="rtl" role="group" aria-label="الشجرة كاملة">
@@ -95,7 +95,7 @@ export default function FullTree({ family, rootId, focus, me, onOpen }) {
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
             {layout.links.map(({ from, to }) => {
               const start = from.y + BOX.height, middle = start + 30;
-              return <path key={to.person.id} d={`M${from.x},${start}V${middle}H${to.x}V${to.y}`} fill="none" stroke="#b79a4c" strokeWidth="1.5" />;
+              return <path key={to.person.id} d={`M${from.x},${start}V${middle}H${to.x}V${to.y}`} fill="none" stroke="#0d5459" strokeWidth="1.5" />;
             })}
             {layout.nodes.map((n) => (
               <Node key={n.person.id} node={n} isFocus={n.person.id === focus?.id} isMe={n.person.id === me?.id} onOpen={onOpen} onToggle={toggle} />
@@ -107,8 +107,9 @@ export default function FullTree({ family, rootId, focus, me, onOpen }) {
         <button type="button" aria-label="قرّب" className={button} onClick={() => select(svg.current).call(zoomer.current.scaleBy, 1.3)}>+</button>
         <button type="button" aria-label="بعّد" className={button} onClick={() => select(svg.current).call(zoomer.current.scaleBy, 1 / 1.3)}>−</button>
       </div>
-      <label className="absolute start-4 bottom-4 flex min-h-12 items-center gap-2 rounded-xl border border-line bg-white px-4 font-bold text-gold">
-        <input type="checkbox" className="size-5 accent-gold" checked={withDaughters} onChange={(e) => setWithDaughters(e.target.checked)} />
+      <p className="pointer-events-none absolute start-4 bottom-18 rounded-full bg-page/85 px-3 text-sm text-muted"><span className="text-door">◆</span> الله يرحمهم</p>
+      <label className="absolute start-4 bottom-4 flex min-h-12 items-center gap-2 rounded-xl border-[1.5px] border-edge bg-white px-4 font-bold text-door">
+        <input type="checkbox" className="size-5 accent-door" checked={withDaughters} onChange={(e) => setWithDaughters(e.target.checked)} />
         عيال البنات
       </label>
     </div>

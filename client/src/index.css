@@ -1,23 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #14213d;
-  --color-muted: #5b6475;
-  --color-cream: #faf7f0;
-  --color-sand: #f1e8d0;
-  --color-line: #e4dcc8;
-  --color-gold: #7a5908;
-  --color-gold-dark: #5f4506;
-  --color-gold-line: #b8860b;
-  --color-leaf: #2f6f4f;
+  --color-ink: #12292c;       /* main text */
+  --color-muted: #4c6163;     /* second line of text */
+  --color-page: #f8f5ee;
+  --color-door: #0d5459;      /* headers, main buttons, titles */
+  --color-door-dark: #094247; /* behind the studs, pressed buttons */
+  --color-peach: #fde5cf;     /* tags, chosen tab, "you", hover */
+  --color-lamp: #f4a261;      /* studs and the small door. Never text */
+  --color-glow: #ffc896;      /* the big answer and small actions, on door or ink only */
+  --color-edge: #748c8e;      /* edge of anything you can tap or type in */
+  --color-hair: #d9d6cb;      /* dividers, and cards you can't tap */
+  --color-leaf: #256b45;
   --color-danger: #a8261f;
-  --font-sans: 'Noto Kufi Arabic', sans-serif;
-  --font-amiri: 'Amiri', serif;
+  --font-sans: 'Alexandria', 'Noto Kufi Arabic', sans-serif;
+  --font-title: 'El Messiri', 'Alexandria', sans-serif;
+  --text-sm: 0.9375rem;       /* 15px, the smallest text outside the tabs */
+  --text-sm--line-height: 1.5;
+  --radius-btn: 14px;
 }
 
 @layer base {
+  :root { --tabs: calc(4.5rem + env(safe-area-inset-bottom)); }
+  @media (width >= 64rem) { :root { --tabs: 0px; } } /* there the tabs sit in the header */
+
   body {
-    background: var(--color-cream);
+    background: var(--color-page);
     color: var(--color-ink);
     direction: rtl;
     line-height: 1.7;
@@ -27,7 +35,19 @@
   button:not(:disabled), label[for], summary { cursor: pointer; }
 
   :focus-visible {
-    outline: 3px solid var(--color-gold-line);
+    outline: 3px solid var(--color-door);
     outline-offset: 2px;
   }
+  .on-door :focus-visible { outline-color: var(--color-lamp); }
+  .on-door .bg-white :focus-visible { outline-color: var(--color-door); }
+}
+
+/* The brass studs of an old door, spread evenly over whatever width there is. */
+@utility studs {
+  height: 10px;
+  background: radial-gradient(circle, var(--color-lamp) 2.6px, transparent 3.1px) center / 13px 100% round no-repeat, var(--color-door-dark);
+}
+@utility studs-big {
+  height: 26px;
+  background: radial-gradient(circle, var(--color-lamp) 5px, transparent 5.5px) center / 26px 100% round no-repeat, var(--color-door-dark);
 }
