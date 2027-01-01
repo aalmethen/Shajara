@@ -15,15 +15,15 @@ const signupTries = createLimiter({ max: 30, windowMs: 60 * 60 * 1000 });
 const sign = (user) => jwt.sign({ userId: user.id, email: user.email }, jwtSecret, { expiresIn: '7d' });
 const firstError = (req) => validationResult(req).array()[0]?.msg;
 const same = (a, b) => {
-  const [x, y] = [a, b].map((v) => crypto.createHash('sha256').update(String(v)).digest());
+  const [x, y] = [a, b].map((v) => crypto.createHash('sha256').update(typeof v === 'string' ? v : '').digest());
   return crypto.timingSafeEqual(x, y);
 };
 
 // For someone starting a family's tree. Relatives never need an account.
 router.post('/register', [
-  body('name').trim().notEmpty().withMessage('اكتب اسمك'),
-  body('email').trim().isEmail().withMessage('البريد الإلكتروني غير صحيح'),
-  body('password').isLength({ min: 8 }).withMessage('كلمة المرور لازم تكون ٨ أحرف أو أكثر'),
+  body('name').isString().bail().trim().notEmpty().withMessage('اكتب اسمك'),
+  body('email').isString().bail().trim().isEmail().withMessage('البريد الإلكتروني غير صحيح'),
+  body('password').isString().bail().isLength({ min: 8 }).withMessage('كلمة المرور لازم تكون ٨ أحرف أو أكثر'),
 ], async (req, res, next) => {
   if (!signupCode) return res.status(403).json({ error: 'التسجيل مقفل حالياً' });
   if (signupTries.blocked('signup')) return res.status(429).json({ error: 'محاولات كثيرة. جرّب بعد ساعة' });
@@ -52,8 +52,8 @@ router.post('/register', [
 });
 
 router.post('/login', [
-  body('email').trim().isEmail().withMessage('البريد الإلكتروني غير صحيح'),
-  body('password').notEmpty().withMessage('اكتب كلمة المرور'),
+  body('email').isString().bail().trim().isEmail().withMessage('البريد الإلكتروني غير صحيح'),
+  body('password').isString().bail().notEmpty().withMessage('اكتب كلمة المرور'),
 ], async (req, res, next) => {
   const error = firstError(req);
   if (error) return res.status(400).json({ error });

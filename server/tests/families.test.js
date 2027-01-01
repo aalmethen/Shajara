@@ -342,7 +342,8 @@ if (!url) {
     const his = await family(), hers = await family();
     const husband = await his.add('حمد', null, { gender: 'male' });
     const son = await his.add('سالم', { type: 'child', of: husband.id }, { gender: 'male' });
-    const wife = await hers.add('نورة', null, { gender: 'female' });
+    const herFather = await hers.add('خالد', null, { gender: 'male' });
+    const wife = await hers.add('نورة', { type: 'child', of: herFather.id }, { gender: 'female' });
     // Links between trees, as the old version allowed.
     await pool.query('ALTER TABLE persons DISABLE TRIGGER USER; ALTER TABLE spouses DISABLE TRIGGER USER');
     await pool.query('UPDATE persons SET mother_id = $1 WHERE id = $2', [wife.id, son.id]);
@@ -356,7 +357,10 @@ if (!url) {
     assert.ok(hisWife && hisWife.id !== wife.id);
     assert.equal(a.persons.find((p) => p.id === son.id).mother_id, hisWife.id);
     assert.equal(a.spouses.length, 1);
-    assert.deepEqual(b.persons.map((p) => p.first_name).sort(), ['حمد', 'نورة'].sort());
+    assert.deepEqual(b.persons.map((p) => p.first_name).sort(), ['حمد', 'خالد', 'سالم', 'نورة'].sort());
+    const herSon = b.persons.find((p) => p.first_name === 'سالم');
+    assert.equal(herSon.mother_id, wife.id, 'her father still sees his grandson');
+    assert.ok(b.persons.some((p) => p.id === herSon.father_id));
     assert.equal(b.spouses.length, 1);
     assert.ok(!b.persons.some((p) => p.id === husband.id));
 
@@ -383,6 +387,16 @@ if (!url) {
     const hash = await require('bcryptjs').hash('sample-password', 4);
     await pool.query('INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3)', [email, hash, 'قديم']);
     assert.equal((await call('POST', '/auth/login', { body: { email, password: 'sample-password' } })).status, 403);
+  });
+
+  test('odd input gets an answer and never stops the server', async () => {
+    for (const body of [{ email: ['a@b.com'], password: 'x' }, { email: 'a@b.com', password: { a: 1 } }, {}]) {
+      assert.equal((await call('POST', '/auth/login', { body })).status, 400);
+    }
+    const odd = { toString: 1 };
+    assert.equal((await call('POST', '/auth/register', { body: { signup_code: odd } })).status, 403);
+    assert.equal((await call('POST', '/trees', { user: await signUp(), body: { name: odd } })).status, 400);
+    assert.equal((await call('GET', '/health')).status, 'ok');
   });
 
   test('guessing the code or a password is stopped', async () => {

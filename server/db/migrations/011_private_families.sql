@@ -27,8 +27,9 @@ ALTER TABLE persons ADD CONSTRAINT persons_home_tree_id_fkey
   FOREIGN KEY (home_tree_id) REFERENCES family_trees(id) ON DELETE CASCADE;
 
 -- Older trees could share people: a wife listed in her father's tree, her children in their father's.
--- Each tree gets its own copy of the relative it was borrowing, so nobody disappears from a page and
--- no family sees another. The originals stay as they are, and person_copies remembers who is whose copy.
+-- Each tree gets its own copy of everyone it shows today who belongs to another tree, so nobody
+-- disappears from a page and no family opens another. The originals and every link inside one tree stay
+-- as they are. Notes and photos stay with the original. person_copies remembers who is whose copy.
 CREATE TABLE IF NOT EXISTS person_copies (
   original_id UUID NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
   copy_id UUID NOT NULL UNIQUE REFERENCES persons(id) ON DELETE CASCADE,
@@ -41,40 +42,60 @@ DECLARE
   need RECORD;
   new_id UUID;
 BEGIN
+  -- Who stands for whom in each tree: a person of the tree is themselves, anyone else gets a copy.
+  CREATE TEMP TABLE in_tree (original_id UUID, tree_id UUID, id UUID, PRIMARY KEY (original_id, tree_id)) ON COMMIT DROP;
+  CREATE TEMP TABLE old_parents ON COMMIT DROP AS SELECT id, father_id, mother_id FROM persons;
+  CREATE TEMP TABLE old_spouses ON COMMIT DROP AS SELECT * FROM spouses;
+  INSERT INTO in_tree SELECT id, home_tree_id, id FROM persons WHERE home_tree_id IS NOT NULL;
+
   FOR need IN
-    SELECT p.id, c.home_tree_id AS tree_id FROM persons c JOIN persons p ON p.id IN (c.father_id, c.mother_id)
-      WHERE c.home_tree_id IS NOT NULL AND p.home_tree_id IS DISTINCT FROM c.home_tree_id
-    UNION
-    SELECT b.id, a.home_tree_id FROM spouses s JOIN persons a ON a.id = s.person_a_id JOIN persons b ON b.id = s.person_b_id
-      WHERE a.home_tree_id IS NOT NULL AND b.home_tree_id IS DISTINCT FROM a.home_tree_id
-    UNION
-    SELECT a.id, b.home_tree_id FROM spouses s JOIN persons a ON a.id = s.person_a_id JOIN persons b ON b.id = s.person_b_id
-      WHERE b.home_tree_id IS NOT NULL AND a.home_tree_id IS DISTINCT FROM b.home_tree_id
+    WITH shown AS (
+      SELECT original_id AS id, tree_id FROM in_tree
+      UNION
+      SELECT r.person_id, t.id FROM family_trees t
+        CROSS JOIN LATERAL get_tree_person_ids_with_spouses(t.root_person_id, COALESCE(t.traversal_mode, 'descendants'), COALESCE(t.depth_limit, 20)) r
+        WHERE t.root_person_id IS NOT NULL
+    ), family AS (
+      SELECT id, tree_id FROM shown
+      UNION SELECT p.father_id, s.tree_id FROM shown s JOIN persons p ON p.id = s.id WHERE p.father_id IS NOT NULL AND p.home_tree_id = s.tree_id
+      UNION SELECT p.mother_id, s.tree_id FROM shown s JOIN persons p ON p.id = s.id WHERE p.mother_id IS NOT NULL AND p.home_tree_id = s.tree_id
+      UNION SELECT m.person_b_id, p.home_tree_id FROM spouses m JOIN persons p ON p.id = m.person_a_id WHERE p.home_tree_id IS NOT NULL
+      UNION SELECT m.person_a_id, p.home_tree_id FROM spouses m JOIN persons p ON p.id = m.person_b_id WHERE p.home_tree_id IS NOT NULL
+    )
+    SELECT f.id, f.tree_id FROM family f JOIN persons p ON p.id = f.id
+      WHERE p.home_tree_id IS DISTINCT FROM f.tree_id
   LOOP
     INSERT INTO persons (first_name, family_name, gender, birth_date, death_date, status, created_by, created_at, home_tree_id)
       SELECT first_name, family_name, gender, birth_date, death_date, status, created_by, created_at, need.tree_id
       FROM persons WHERE id = need.id
       RETURNING id INTO new_id;
     INSERT INTO person_copies (original_id, copy_id, tree_id) VALUES (need.id, new_id, need.tree_id);
+    INSERT INTO in_tree VALUES (need.id, need.tree_id, new_id);
   END LOOP;
 
-  UPDATE persons c SET father_id = pc.copy_id FROM person_copies pc
-    WHERE pc.original_id = c.father_id AND pc.tree_id = c.home_tree_id;
-  UPDATE persons c SET mother_id = pc.copy_id FROM person_copies pc
-    WHERE pc.original_id = c.mother_id AND pc.tree_id = c.home_tree_id;
+  -- Parents: everyone's father and mother become the ones standing in the same tree.
+  UPDATE persons c SET
+      father_id = (SELECT f.id FROM in_tree f WHERE f.original_id = o.father_id AND f.tree_id = me.tree_id),
+      mother_id = (SELECT m.id FROM in_tree m WHERE m.original_id = o.mother_id AND m.tree_id = me.tree_id)
+    FROM in_tree me JOIN old_parents o ON o.id = me.original_id
+    WHERE c.id = me.id AND (o.father_id IS NOT NULL OR o.mother_id IS NOT NULL);
 
-  -- A marriage between two trees becomes one marriage in each.
+  -- Marriages: one in each tree where both are present. The ones inside a single tree are left alone.
   INSERT INTO spouses (person_a_id, person_b_id, marriage_date, divorce_date, marriage_order, status, created_by, created_at)
-    SELECT pc.copy_id, s.person_b_id, s.marriage_date, s.divorce_date, s.marriage_order, s.status, s.created_by, s.created_at
-    FROM spouses s JOIN persons a ON a.id = s.person_a_id JOIN persons b ON b.id = s.person_b_id
-    JOIN person_copies pc ON pc.original_id = a.id AND pc.tree_id = b.home_tree_id
-    WHERE a.home_tree_id IS NOT NULL AND a.home_tree_id <> b.home_tree_id;
-  UPDATE spouses s SET person_b_id = pc.copy_id
-    FROM persons a, person_copies pc
-    WHERE a.id = s.person_a_id AND pc.original_id = s.person_b_id AND pc.tree_id = a.home_tree_id;
-  UPDATE spouses s SET person_a_id = pc.copy_id
-    FROM persons b, person_copies pc
-    WHERE b.id = s.person_b_id AND pc.original_id = s.person_a_id AND pc.tree_id = b.home_tree_id;
+    SELECT a.id, b.id, s.marriage_date, s.divorce_date, s.marriage_order, s.status, s.created_by, s.created_at
+    FROM old_spouses s
+    JOIN in_tree a ON a.original_id = s.person_a_id
+    JOIN in_tree b ON b.original_id = s.person_b_id AND b.tree_id = a.tree_id
+    WHERE a.id <> s.person_a_id OR b.id <> s.person_b_id;
+  DELETE FROM spouses s USING persons a, persons b
+    WHERE s.id IN (SELECT id FROM old_spouses) AND a.id = s.person_a_id AND b.id = s.person_b_id
+      AND a.home_tree_id IS DISTINCT FROM b.home_tree_id;
+
+  -- The person a tree opens on, and the person a member is, also have to stand in that tree.
+  UPDATE family_trees t SET root_person_id = (SELECT i.id FROM in_tree i WHERE i.original_id = t.root_person_id AND i.tree_id = t.id)
+    WHERE t.root_person_id IS NOT NULL;
+  UPDATE tree_members m SET linked_person_id = (SELECT i.id FROM in_tree i WHERE i.original_id = m.linked_person_id AND i.tree_id = m.family_tree_id)
+    WHERE m.linked_person_id IS NOT NULL;
 END $copies$;
 
 -- The database itself refuses a link between two families.

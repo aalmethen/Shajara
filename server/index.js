@@ -54,6 +54,8 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
+  // One bad request, or a database that is briefly away, must not take the site down for everyone.
+  process.on('unhandledRejection', (err) => console.error('Unhandled:', err));
   app.listen(port, () => console.log(`Shajara API running on port ${port}`));
 }
 

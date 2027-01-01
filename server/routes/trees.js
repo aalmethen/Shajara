@@ -21,7 +21,7 @@ const findTree = async (slug) =>
 
 // Start a family's tree
 router.post('/', requireAuth, async (req, res, next) => {
-  const name = String(req.body.name || '').trim().slice(0, 120);
+  const name = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
   if (!name) return res.status(400).json({ error: 'اكتب اسم العائلة' });
 
   const db = await pool.connect();
