@@ -123,7 +123,11 @@ export function packTree(family, rootId, { stack = 6, listFrom = Infinity } = {}
 function wrap(text, size, width, measure) {
   return text.split(/\n+/).map((t) => t.trim()).filter(Boolean).flatMap((paragraph) => {
     const lines = [];
-    for (const word of paragraph.split(/\s+/)) {
+    const words = paragraph.split(/\s+/).flatMap((word) => {
+      const fit = Math.max(1, Math.floor(word.length * Math.min(1, width / Math.max(1, measure(word, size)))));
+      return word.length > fit ? word.match(new RegExp(`.{1,${fit}}`, 'gsu')) : [word];
+    });
+    for (const word of words) {
       const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
       if (lines.length && measure(longer, size) <= width) lines[lines.length - 1] = longer;
       else lines.push(word);

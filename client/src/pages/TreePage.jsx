@@ -65,7 +65,12 @@ function OneTree({ slug }) {
   const openKinship = (a, b) => go({ v: 'kin', ...(a ? { a: a.id } : {}), ...(b ? { b: b.id } : {}) });
   const chooseMe = (p) => { setMe(p.id); openPerson(p); };
 
-  const done = async (change) => { await load(); setToast(change); };
+  const done = async (change) => {
+    // Stay on this person: a small tree that grows past a few people would otherwise move to its front page.
+    if (view === 'person' && person && !at) setParams({ p: person.id }, { replace: true });
+    await load();
+    setToast(change);
+  };
   const undo = async () => {
     const { changeId } = toast;
     setToast(null);
@@ -162,7 +167,7 @@ function OneTree({ slug }) {
       {(view === 'person' || view === 'home') && role === 'guest' && !preview && (
         <div className="mx-auto max-w-2xl px-4 pt-4">
           <button type="button" onClick={() => go({ v: 'code' })} className="w-full rounded-xl border border-gold-line bg-sand px-4 py-3 text-start">
-            بعض الأسماء مخفية. من العائلة؟ <b className="underline">اكتب رمز العائلة</b>
+            {state.oldLink ? 'هذا الرابط قديم، فبعض الأسماء مخفية. اطلب الرابط الجديد، أو ' : 'بعض الأسماء مخفية. من العائلة؟ '}<b className="underline">اكتب رمز العائلة</b>
           </button>
         </div>
       )}

@@ -8,7 +8,7 @@ import Field, { Notice } from '../ui/Field';
 export default function CodeGate({ slug, name, text, oldLink, onOpen }) {
   const { pathname } = useLocation();
   const [code, setCode] = useState('');
-  const [error, setError] = useState(oldLink ? 'هذا الرابط قديم لأن رمز العائلة تغيّر. اطلب الرابط الجديد من مسؤول الشجرة، أو اكتب الرمز الجديد.' : '');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
@@ -30,7 +30,7 @@ export default function CodeGate({ slug, name, text, oldLink, onOpen }) {
       <h1 className="text-center text-3xl font-bold">{name}</h1>
       <p className="mt-2 mb-8 text-center text-lg text-muted">{text || 'الشجرة للعائلة فقط'}</p>
       <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-5">
-        <Notice>{error}</Notice>
+        <Notice>{error || (oldLink && 'هذا الرابط قديم لأن رمز العائلة تغيّر. اطلب الرابط الجديد من مسؤول الشجرة، أو اكتب الرمز الجديد.')}</Notice>
         <Field
           label="رمز العائلة"
           hint="٨ أرقام، تلقاها عند مسؤول الشجرة. تكتبها مرة واحدة بس."

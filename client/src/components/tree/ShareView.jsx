@@ -30,9 +30,12 @@ const LinkRow = ({ link }) => (
 );
 
 /** Who can open the link, what outsiders would see, and sending it. */
-export default function ShareView({ tree, role, familyCode, familyKey, onChanged, onPreview }) {
+export default function ShareView({ tree, role, onChanged, onPreview, ...given }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Right after a change these come from the answer itself, so a failed refresh can't leave the old ones here.
+  const [changed, setChanged] = useState(null);
+  const { familyCode, familyKey } = changed || given;
   const [confirmCode, setConfirmCode] = useState(false);
   const isAdmin = role === 'admin';
   const link = treeLink(tree.slug);
@@ -44,7 +47,7 @@ export default function ShareView({ tree, role, familyCode, familyKey, onChanged
     try { await work(); await onChanged(); } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   };
 
-  const family = isAdmin && familyLink(tree.slug, familyKey);
+  const family = isAdmin && familyKey && familyLink(tree.slug, familyKey);
   const send = (url) => whatsAppUrl(`${tree.name} 🌳\n${url}\nافتح الرابط واختر اسمك.`);
 
   return (
@@ -77,7 +80,7 @@ export default function ShareView({ tree, role, familyCode, familyKey, onChanged
           </Section>
         )}
 
-        {isAdmin && (
+        {family && (
           <Section title="رابط العائلة">
             <div className="rounded-2xl border border-line bg-white p-4">
               <p>يفتح الشجرة كاملة بضغطة وحدة، بدون رمز ولا حساب.</p>
@@ -99,7 +102,7 @@ export default function ShareView({ tree, role, familyCode, familyKey, onChanged
                 <div className="mt-3 border-t border-line pt-3">
                   <p>الرابط والرمز القديمين يوقفون على طول، وكل العائلة ما عدا المسؤولين تحتاج الرابط الجديد. نغيّرهم؟</p>
                   <div className="mt-2 flex gap-2">
-                    <Button disabled={busy} onClick={() => run(async () => { await treesAPI.newCode(tree.id); setConfirmCode(false); })}>غيّرهم</Button>
+                    <Button disabled={busy} onClick={() => run(async () => { setChanged(await treesAPI.newCode(tree.id)); setConfirmCode(false); })}>غيّرهم</Button>
                     <Button look="plain" onClick={() => setConfirmCode(false)}>خلهم</Button>
                   </div>
                 </div>
@@ -140,7 +143,7 @@ export default function ShareView({ tree, role, familyCode, familyKey, onChanged
 
       <BottomBar>
         <Button as="a" href={send(family || link)} target="_blank" rel="noopener noreferrer">
-          {isAdmin ? 'أرسل رابط العائلة بالواتساب' : 'أرسل الرابط بالواتساب'}
+          {family ? 'أرسل رابط العائلة بالواتساب' : 'أرسل الرابط بالواتساب'}
         </Button>
       </BottomBar>
     </>

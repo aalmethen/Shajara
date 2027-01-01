@@ -143,11 +143,11 @@ router.put('/:treeId', requireAuth, requireTreeAdmin, async (req, res, next) => 
 router.post('/:treeId/new-code', requireAuth, requireTreeAdmin, async (req, res, next) => {
   try {
     const { rows: [tree] } = await pool.query(
-      'UPDATE family_trees SET family_code = $2, code_version = code_version + 1 WHERE id = $1 RETURNING family_code',
+      'UPDATE family_trees SET family_code = $2, code_version = code_version + 1 WHERE id = $1 RETURNING id, family_code, code_version',
       [req.params.treeId, newCode()]
     );
     await pool.query(`DELETE FROM tree_members WHERE family_tree_id = $1 AND role = 'viewer'`, [req.params.treeId]);
-    res.json({ familyCode: tree.family_code });
+    res.json({ familyCode: tree.family_code, familyKey: familyKey(tree) });
   } catch (err) {
     next(err);
   }

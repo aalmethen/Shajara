@@ -4,52 +4,57 @@ import { treesAPI, errorText } from '../api/client';
 import { buildFamily } from '../lib/family';
 import { keyIn } from '../lib/share';
 
-/** Takes the key of a one-tap link, then cleans it off the address, so it isn't copied or shown by accident. */
-function useLinkKey() {
-  const { pathname, search, hash } = useLocation();
-  const navigate = useNavigate();
-  const [key, setKey] = useState(() => keyIn(hash));
-  const found = keyIn(hash);
-  if (found && found !== key) setKey(found); // another link opened in the same tab
-  useEffect(() => { if (found) navigate({ pathname, search }, { replace: true }); }, [found, navigate, pathname, search]);
-  return key;
-}
-
 /** Opens one family's tree: 'loading' | 'locked' | 'error' | 'ready'. */
 export function useTree(slug) {
-  const key = useLinkKey();
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
   const [state, setState] = useState({ status: 'loading' });
   const latest = useRef(0);
-  const usedKey = useRef('');
+  const started = useRef(false);
+  const key = useRef(''); // from a one-tap link, until it has been used
+  const oldLink = useRef(false);
+  const cleanAddress = useRef(null);
+  useEffect(() => { cleanAddress.current = () => navigate({ pathname, search }, { replace: true }); });
 
   const load = useCallback(async ({ asGuest = false } = {}) => {
     const request = ++latest.current;
-    let oldLink = false;
     try {
-      if (key && usedKey.current !== key) {
+      if (key.current) {
+        let refused = false;
         try {
-          await treesAPI.enter(slug, { key });
+          await treesAPI.enter(slug, { key: key.current });
         } catch (err) {
           // Anyone already inside stays inside; the rest are told the link is old.
           if (err.response?.status !== 403) throw err;
-          oldLink = true;
+          refused = true;
         }
         if (request !== latest.current) return;
-        usedKey.current = key;
+        key.current = '';
+        oldLink.current = refused;
+        // Only now: until the server has answered, a page that reloads still needs the key.
+        // After that it goes, so it isn't copied or shown by accident.
+        cleanAddress.current();
       }
       const res = await treesAPI.open(slug, { asGuest });
       if (request !== latest.current) return;
-      setState({ status: 'ready', ...res, family: buildFamily(res.persons, res.spouses, res.tree.root_person_id) });
+      if (res.role !== 'guest') oldLink.current = false;
+      setState({ status: 'ready', ...res, oldLink: oldLink.current, family: buildFamily(res.persons, res.spouses, res.tree.root_person_id) });
     } catch (err) {
       if (request !== latest.current) return;
       const body = err.response?.data;
-      if (body?.locked) setState({ status: 'locked', name: body.name, oldLink });
+      if (body?.locked) setState({ status: 'locked', name: body.name, oldLink: oldLink.current });
       // Keep showing a tree that is already open if a refresh fails.
       else setState((now) => (now.status === 'ready' ? now : { status: 'error', message: errorText(err) }));
     }
-  }, [slug, key]);
+  }, [slug]);
 
-  useEffect(() => { load(); }, [load]);
+  const linkKey = keyIn(hash);
+  useEffect(() => {
+    if (linkKey) key.current = linkKey;
+    else if (started.current) return; // the address was cleaned; nothing new to open
+    started.current = true;
+    load();
+  }, [linkKey, load]);
 
   return [state, load];
 }

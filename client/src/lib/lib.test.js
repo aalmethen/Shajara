@@ -166,7 +166,8 @@ test('everyone in a search says how they connect', () => {
   assert.equal(of('hayadad'), 'أبو زوجة أحمد بن حمد');
   assert.equal(of('hayabro'), 'أخو زوجة أحمد بن حمد');
   assert.equal(of('saraboy'), 'ولد سارة بنت حمد');
-  assert.equal(of('stranger'), '');
+  assert.equal(of('stranger'), 'غير مربوط بالشجرة');
+  for (const p of family.persons) assert.ok(say(p), p.id);
 });
 
 test('search by relation', () => {
@@ -181,6 +182,16 @@ test('search by relation', () => {
   assert.deepEqual(find('حفيدة بدر'), ['nasergirl']);
   assert.deepEqual(find('أخت مشعل'), []);
   assert.deepEqual(find('زوجة'), []);
+  assert.deepEqual(find('ابنة أحمد').slice(0, 1), ['shaikha']);
+  assert.deepEqual(find('بو يوسف'), ['ahmad']);
+  assert.deepEqual(find('عيال بدر'), ['naser', 'reem']);
+  assert.deepEqual(find('عم يوسف'), ['khalid', 'bader']);
+  assert.deepEqual(find('خال يوسف'), ['hayabro']);
+  assert.deepEqual(find('جدة لولوة'), ['fatma']);
+  const crowd = buildFamily([...Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, first_name: 'محمد', gender: 'male' })), { id: 'w', first_name: 'منى', gender: 'female' }],
+    [{ id: 'x', person_a_id: 'm29', person_b_id: 'w', status: 'married' }, { id: 'y', person_a_id: 'm3', person_b_id: 'w', status: 'divorced' }]);
+  assert.deepEqual(searchFamily(crowd, crowd.persons, 'زوجة محمد').map((p) => p.id), ['w'], 'a common name hides nobody');
+  assert.deepEqual(searchFamily(crowd, crowd.persons, 'زوج منى').map((p) => p.id), ['m29']);
   assert.deepEqual(find('زوجة أحمد', family.persons.filter((p) => p.gender === 'male')), [], 'only people who may be chosen');
   assert.deepEqual(find('constructor أحمد'), []);
 

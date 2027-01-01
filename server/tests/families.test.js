@@ -102,6 +102,7 @@ if (!url) {
     assert.ok((await call('POST', `/trees/${f.tree.slug}/enter`, { body: { code: changed.familyCode } })).pass);
     const fresh = (await f.open()).familyKey;
     assert.notEqual(fresh, familyKey);
+    assert.equal(changed.familyKey, fresh);
     assert.ok((await enter(fresh)).pass);
   });
 

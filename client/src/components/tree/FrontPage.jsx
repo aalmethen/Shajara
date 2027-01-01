@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { treesAPI, errorText } from '../../api/client';
 import { drawPoster, fontOf, paint, PAGE, printedSize } from '../../lib/poster';
 import { saveFile } from '../../lib/share';
@@ -28,23 +28,23 @@ function PosterView({ poster }) {
 
 /** Draws once the page's fonts are in, so names are measured and written in the right letters. */
 function usePoster(family, tree) {
-  const [fontsIn, setFontsIn] = useState(false);
+  const [fonts, setFonts] = useState('waiting');
   useEffect(() => {
     let here = true;
-    const sample = 'عائلة';
-    const fonts = ['400 20px "Noto Kufi Arabic"', '700 20px "Noto Kufi Arabic"', '700 90px Amiri'];
-    const waiting = new Promise((done) => { setTimeout(done, 4000); });
-    Promise.race([Promise.all(fonts.map((f) => document.fonts?.load(f, sample))).catch(() => {}), waiting]).then(() => here && setFontsIn(true));
-    return () => { here = false; };
+    const wanted = ['400 20px "Noto Kufi Arabic"', '700 20px "Noto Kufi Arabic"', '700 90px Amiri'];
+    // On a slow line, draw with what the phone has, then again when the letters arrive.
+    const timer = setTimeout(() => setFonts((now) => (now === 'waiting' ? 'late' : now)), 4000);
+    Promise.all(wanted.map((f) => document.fonts?.load(f, 'عائلة'))).catch(() => {}).then(() => here && setFonts('in'));
+    return () => { here = false; clearTimeout(timer); };
   }, []);
 
   return useMemo(() => {
-    if (!fontsIn) return null;
+    if (fonts === 'waiting') return null;
     const ctx = document.createElement('canvas').getContext('2d');
     const measure = ctx ? (text, size) => { ctx.font = fontOf({ size, bold: true }); return ctx.measureText(text).width; } : undefined;
     const when = new Intl.DateTimeFormat('ar-KW-u-nu-arab-ca-gregory', { month: 'long', year: 'numeric' }).format(new Date());
     return drawPoster({ family, rootId: family.rootId, name: tree.name, story: tree.story, when, measure });
-  }, [family, tree, fontsIn]);
+  }, [family, tree, fonts]);
 }
 
 function Picture({ family, tree, role, onOpenTree }) {
@@ -55,20 +55,25 @@ function Picture({ family, tree, role, onOpenTree }) {
     try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch { return false; }
   }, []);
 
+  const ready = useRef(null); // the last picture made, and what it was made from
   const make = async (handOver) => {
     setBusy(true);
     setError('');
     try {
-      const canvas = Object.assign(document.createElement('canvas'), { width: PAGE.width * 2, height: PAGE.height * 2 });
-      const ctx = canvas.getContext('2d');
-      ctx.scale(2, 2);
-      paint(ctx, poster);
-      const blob = await new Promise((done) => { canvas.toBlob(done, 'image/png'); });
-      if (!blob) throw new Error('no picture');
-      await handOver(blob, `${tree.name}.png`);
+      if (ready.current?.poster !== poster) {
+        const canvas = Object.assign(document.createElement('canvas'), { width: PAGE.width * 2, height: PAGE.height * 2 });
+        const ctx = canvas.getContext('2d');
+        ctx.scale(2, 2);
+        paint(ctx, poster);
+        const blob = await new Promise((done) => { canvas.toBlob(done, 'image/png'); });
+        if (!blob) throw new Error('no picture');
+        ready.current = { poster, blob };
+      }
+      await handOver(ready.current.blob, `${tree.name}.png`);
     } catch (err) {
-      // Closing the phone's share sheet is not a failure.
-      if (err.name !== 'AbortError') setError('ما قدرنا نجهز الصورة. جرّب مرة ثانية');
+      // Closing the phone's share sheet is not a failure. A slow phone can forget the tap while the picture is being made.
+      if (err.name === 'NotAllowedError' && ready.current?.poster === poster) setError('الصورة جاهزة. اضغط «أرسل الصورة» مرة ثانية.');
+      else if (err.name !== 'AbortError') setError('ما قدرنا نجهز الصورة. جرّب مرة ثانية');
     } finally {
       setBusy(false);
     }
