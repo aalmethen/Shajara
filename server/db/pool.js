@@ -5,9 +5,9 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
 
+// A hosted database closes idle connections; the pool opens a new one when needed.
 pool.on('error', (err) => {
-  console.error('Unexpected error on idle client', err);
-  process.exit(-1);
+  console.error('Idle database connection closed:', err.message);
 });
 
 module.exports = pool;

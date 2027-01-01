@@ -3,14 +3,18 @@
   "version": "1.0.0",
   "description": "شَجَرَة — Family Tree Platform for Arab families",
   "private": true,
-  "workspaces": ["server", "client"],
+  "workspaces": [
+    "server",
+    "client"
+  ],
   "scripts": {
     "dev:server": "npm run dev --workspace=server",
     "dev:client": "npm run dev --workspace=client",
     "migrate": "node server/db/migrate.js",
     "seed": "node server/db/seed.js",
-    "test": "npm test --workspace=server",
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\""
+    "test": "npm test --workspaces --if-present",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "set-password": "npm run set-password --workspace=server --"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

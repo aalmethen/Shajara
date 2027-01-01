@@ -1,117 +1,50 @@
+const jwt = require('jsonwebtoken');
 const pool = require('../db/pool');
-const { canUserEditPerson } = require('../utils/graphTraversal');
+const { jwtSecret } = require('../config');
 
-// Check if the authenticated user is an admin of the specified tree
-async function requireTreeAdmin(req, res, next) {
-  const treeId = req.params.treeId;
-  const userId = req.user?.id;
+const isUuid = (v) => /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v || '');
 
-  if (!userId) {
-    return res.status(401).json({ error: 'غير مصرح' });
-  }
+/** The pass a relative gets after typing the family code. A new code ends every old pass. */
+const signFamilyPass = (tree) =>
+  jwt.sign({ treeId: tree.id, codeVersion: tree.code_version }, jwtSecret, { expiresIn: '180d' });
 
-  // Global admin bypasses tree-level checks
-  if (req.user.isAdmin) {
-    req.treeRole = 'admin';
-    return next();
-  }
-
+function hasFamilyPass(req, tree) {
   try {
+    const pass = jwt.verify(req.headers['x-family-pass'] || '', jwtSecret);
+    return pass.treeId === tree.id && pass.codeVersion === tree.code_version;
+  } catch {
+    return false;
+  }
+}
+
+/** 'admin' | 'family' | 'guest' (sees a reduced tree) | null (sees nothing) */
+async function treeRole(req, tree) {
+  if (req.user) {
     const { rows } = await pool.query(
-      `SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2`,
-      [userId, treeId]
+      'SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2',
+      [req.user.id, tree.id]
     );
-
-    if (rows.length === 0 || rows[0].role !== 'admin') {
-      return res.status(403).json({ error: 'ليس لديك صلاحية التعديل على هذه الشجرة' });
-    }
-
-    req.treeRole = 'admin';
-    next();
-  } catch (err) {
-    console.error('Tree access check error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    if (rows[0]) return rows[0].role === 'admin' ? 'admin' : 'family';
   }
+  if (hasFamilyPass(req, tree)) return 'family';
+  return tree.visibility === 'link' ? 'guest' : null;
 }
 
-// Check if tree is accessible (public via slug or user is a member)
-async function requireTreeAccess(req, res, next) {
-  const treeId = req.params.treeId;
-  const userId = req.user?.id;
-
-  // Global admin can access any tree
-  if (req.user?.isAdmin) {
-    req.treeRole = 'admin';
-    return next();
-  }
-
+/** For routes under /api/trees/:treeId that only this family's admins may use. */
+async function requireTreeAdmin(req, res, next) {
+  const { treeId } = req.params;
   try {
-    // First check if tree exists
-    const { rows: trees } = await pool.query(
-      `SELECT id, slug FROM family_trees WHERE id = $1`,
-      [treeId]
-    );
-
-    if (trees.length === 0) {
-      return res.status(404).json({ error: 'الشجرة غير موجودة' });
-    }
-
-    // Tree has a slug = publicly accessible
-    if (trees[0].slug) {
-      return next();
-    }
-
-    // No slug = private, check membership
-    if (!userId) {
-      return res.status(401).json({ error: 'غير مصرح' });
-    }
-
-    const { rows: members } = await pool.query(
-      `SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2`,
-      [userId, treeId]
-    );
-
-    if (members.length === 0) {
-      return res.status(403).json({ error: 'ليس لديك صلاحية عرض هذه الشجرة' });
-    }
-
-    req.treeRole = members[0].role;
+    const { rows } = isUuid(treeId)
+      ? await pool.query(
+        `SELECT 1 FROM tree_members WHERE user_id = $1 AND family_tree_id = $2 AND role = 'admin'`,
+        [req.user.id, treeId]
+      )
+      : { rows: [] };
+    if (!rows[0]) return res.status(403).json({ error: 'التعديل لمسؤول الشجرة فقط' });
     next();
   } catch (err) {
-    console.error('Tree access check error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    next(err);
   }
 }
 
-/**
- * Check if user can edit a specific person.
- * Global admin can edit any person.
- * User can edit if they created the person, or are admin of any tree that reaches the person.
- * Expects req.params.id (personId) and req.user.id (userId).
- */
-async function requirePersonEditAccess(req, res, next) {
-  const personId = req.params.id;
-  const userId = req.user?.id;
-
-  if (!userId) {
-    return res.status(401).json({ error: 'غير مصرح' });
-  }
-
-  // Global admin can edit any person
-  if (req.user.isAdmin) {
-    return next();
-  }
-
-  try {
-    const canEdit = await canUserEditPerson(userId, personId);
-    if (!canEdit) {
-      return res.status(403).json({ error: 'ليس لديك صلاحية تعديل هذا الشخص' });
-    }
-    next();
-  } catch (err) {
-    console.error('Person edit access check error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
-  }
-}
-
-module.exports = { requireTreeAdmin, requireTreeAccess, requirePersonEditAccess };
+module.exports = { requireTreeAdmin, treeRole, signFamilyPass, isUuid };

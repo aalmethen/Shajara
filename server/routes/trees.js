@@ -1,229 +1,142 @@
 const express = require('express');
-const { body, validationResult } = require('express-validator');
-const { v4: uuidv4 } = require('uuid');
+const crypto = require('crypto');
 const pool = require('../db/pool');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
-const { getTreeGraph } = require('../utils/graphTraversal');
+const { requireTreeAdmin, treeRole, signFamilyPass } = require('../middleware/treeAccess');
+const { getTreeData } = require('../utils/treeData');
+const { redactForGuest } = require('../utils/privacy');
+const { createLimiter } = require('../utils/limiter');
+const { toLatinDigits } = require('../utils/digits');
 
 const router = express.Router();
 
-// Generate a URL-safe slug from Arabic text
-function generateSlug(name) {
-  const base = name
-    .replace(/\s+/g, '-')
-    .replace(/[^\u0600-\u06FF\w-]/g, '')
-    .substring(0, 50);
-  const suffix = uuidv4().substring(0, 8);
-  return `${base}-${suffix}`;
-}
+const newCode = () => String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+// Short, easy to send on WhatsApp, and impossible to guess from the family's name.
+const newSlug = () => Array.from(crypto.randomBytes(10), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 
-// POST /api/trees — create a new tree
-router.post('/', requireAuth, [
-  body('name').notEmpty().withMessage('اسم الشجرة مطلوب'),
-], async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
+const codeTries = createLimiter({ max: 60, windowMs: 60 * 60 * 1000 });
 
-  const { name, description, slug: customSlug } = req.body;
-  const slug = customSlug || generateSlug(name);
+const findTree = async (slug) =>
+  (await pool.query('SELECT * FROM family_trees WHERE slug = $1', [slug])).rows[0];
 
-  const client = await pool.connect();
+// Start a family's tree
+router.post('/', requireAuth, async (req, res, next) => {
+  const name = String(req.body.name || '').trim().slice(0, 120);
+  if (!name) return res.status(400).json({ error: 'اكتب اسم العائلة' });
+
+  const db = await pool.connect();
   try {
-    await client.query('BEGIN');
-
-    // Create tree with traversal config
-    const { rows } = await client.query(
-      `INSERT INTO family_trees (name, description, slug, created_by, traversal_mode, depth_limit)
-       VALUES ($1, $2, $3, $4, 'descendants', 20)
-       RETURNING *`,
-      [name, description || null, slug, req.user.id]
+    await db.query('BEGIN');
+    const { rows: [tree] } = await db.query(
+      `INSERT INTO family_trees (name, slug, created_by, family_code, traversal_mode, depth_limit)
+       VALUES ($1, $2, $3, $4, 'descendants', 20) RETURNING id, name, slug`,
+      [name, newSlug(), req.user.id, newCode()]
     );
-    const tree = rows[0];
-
-    // Auto-create admin membership
-    await client.query(
-      `INSERT INTO tree_members (user_id, family_tree_id, role)
-       VALUES ($1, $2, 'admin')`,
-      [req.user.id, tree.id]
-    );
-
-    await client.query('COMMIT');
+    await db.query(`INSERT INTO tree_members (user_id, family_tree_id, role) VALUES ($1, $2, 'admin')`, [req.user.id, tree.id]);
+    await db.query('COMMIT');
     res.status(201).json({ tree });
   } catch (err) {
-    await client.query('ROLLBACK');
-    if (err.code === '23505' && err.constraint?.includes('slug')) {
-      return res.status(400).json({ error: 'هذا الرابط مستخدم بالفعل' });
-    }
-    console.error('Create tree error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    await db.query('ROLLBACK');
+    next(err);
   } finally {
-    client.release();
+    db.release();
   }
 });
 
-// GET /api/trees — list my trees (or all trees for global admin)
-router.get('/', requireAuth, async (req, res) => {
+// The trees I belong to
+router.get('/', requireAuth, async (req, res, next) => {
   try {
-    let rows;
-    if (req.user.isAdmin) {
-      // Global admin sees all trees
-      const result = await pool.query(
-        `SELECT ft.*, 'admin' as role,
-          u.name as owner_name,
-          COALESCE(
-            (SELECT COUNT(*) FROM get_tree_person_ids(ft.root_person_id, ft.traversal_mode, ft.depth_limit)),
-            0
-          ) as person_count
-         FROM family_trees ft
-         LEFT JOIN users u ON u.id = ft.created_by
-         ORDER BY ft.updated_at DESC`
-      );
-      rows = result.rows;
-    } else {
-      const result = await pool.query(
-        `SELECT ft.*, tm.role,
-          COALESCE(
-            (SELECT COUNT(*) FROM get_tree_person_ids(ft.root_person_id, ft.traversal_mode, ft.depth_limit)),
-            0
-          ) as person_count
-         FROM family_trees ft
-         JOIN tree_members tm ON tm.family_tree_id = ft.id
-         WHERE tm.user_id = $1
-         ORDER BY ft.updated_at DESC`,
-        [req.user.id]
-      );
-      rows = result.rows;
-    }
-
+    const { rows } = await pool.query(
+      `SELECT ft.id, ft.name, ft.slug, tm.role,
+         (SELECT COUNT(*)::int FROM persons p WHERE p.home_tree_id = ft.id AND p.deleted_at IS NULL) AS person_count
+       FROM family_trees ft
+       JOIN tree_members tm ON tm.family_tree_id = ft.id
+       WHERE tm.user_id = $1
+       ORDER BY ft.updated_at DESC`,
+      [req.user.id]
+    );
     res.json({ trees: rows });
   } catch (err) {
-    console.error('List trees error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    next(err);
   }
 });
 
-// GET /api/trees/:slug — get tree by slug (public)
-router.get('/:slug', optionalAuth, async (req, res) => {
+// Open a tree. What comes back depends on who is asking.
+router.get('/:slug', optionalAuth, async (req, res, next) => {
   try {
-    // Get tree
-    const { rows: trees } = await pool.query(
-      `SELECT * FROM family_trees WHERE slug = $1`,
-      [req.params.slug]
-    );
+    const tree = await findTree(req.params.slug);
+    if (!tree) return res.status(404).json({ error: 'ما لقينا شجرة على هذا الرابط' });
 
-    if (trees.length === 0) {
-      return res.status(404).json({ error: 'الشجرة غير موجودة' });
-    }
+    let role = await treeRole(req, tree);
+    if (!role) return res.status(403).json({ locked: true, name: tree.name, error: 'الشجرة للعائلة فقط' });
 
-    const tree = trees[0];
+    // An admin can check what an outsider would see.
+    const preview = role === 'admin' && req.query.as === 'guest';
+    if (preview) role = 'guest';
 
-    // Allow depth override via query param
-    const depthLimit = req.query.depth
-      ? Math.min(parseInt(req.query.depth) || tree.depth_limit, 50)
-      : tree.depth_limit || 20;
+    let data = await getTreeData(tree.id);
+    if (role === 'guest') data = redactForGuest(data.persons, data.spouses);
 
-    // Get persons and spouses via graph traversal
-    const { persons, spouses, hasMore } = await getTreeGraph(
-      tree.root_person_id,
-      tree.traversal_mode || 'descendants',
-      depthLimit
-    );
-
-    // Check if user is admin and get linked person
-    let isAdmin = false;
-    let linkedPersonId = null;
-    if (req.user) {
-      // Global admin has full access to all trees
-      if (req.user.isAdmin) {
-        isAdmin = true;
-      }
-      const { rows: members } = await pool.query(
-        `SELECT role, linked_person_id FROM tree_members WHERE user_id = $1 AND family_tree_id = $2`,
-        [req.user.id, tree.id]
-      );
-      if (members.length > 0) {
-        isAdmin = isAdmin || members[0].role === 'admin';
-        linkedPersonId = members[0].linked_person_id || null;
-      }
-    }
-
-    res.json({ tree, persons, spouses, isAdmin, linkedPersonId, hasMore });
+    res.json({
+      tree: { id: tree.id, name: tree.name, slug: tree.slug, root_person_id: tree.root_person_id, visibility: tree.visibility },
+      role,
+      preview,
+      ...(role === 'admin' ? { familyCode: tree.family_code } : {}),
+      ...data,
+    });
   } catch (err) {
-    console.error('Get tree error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    next(err);
   }
 });
 
-// PUT /api/trees/:id — update tree
-router.put('/:id', requireAuth, async (req, res) => {
-  const { id } = req.params;
-  const userId = req.user.id;
-
+// A relative types the family code once and gets a pass for this tree only
+router.post('/:slug/enter', async (req, res, next) => {
   try {
-    // Global admin bypasses membership check
-    if (!req.user.isAdmin) {
-      const { rows: members } = await pool.query(
-        `SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2`,
-        [userId, id]
-      );
-      if (members.length === 0 || members[0].role !== 'admin') {
-        return res.status(403).json({ error: 'ليس لديك صلاحية التعديل' });
-      }
+    const tree = await findTree(req.params.slug);
+    if (!tree) return res.status(404).json({ error: 'ما لقينا شجرة على هذا الرابط' });
+    if (codeTries.blocked(tree.id)) {
+      return res.status(429).json({ error: 'محاولات كثيرة. جرّب بعد ساعة أو كلّم مسؤول الشجرة' });
     }
-
-    const { name, description, slug, root_person_id, traversal_mode, depth_limit } = req.body;
-    const { rows } = await pool.query(
-      `UPDATE family_trees
-       SET name = COALESCE($1, name),
-           description = COALESCE($2, description),
-           slug = COALESCE($3, slug),
-           root_person_id = COALESCE($4, root_person_id),
-           traversal_mode = COALESCE($5, traversal_mode),
-           depth_limit = COALESCE($6, depth_limit),
-           updated_at = NOW()
-       WHERE id = $7
-       RETURNING *`,
-      [name, description, slug, root_person_id, traversal_mode, depth_limit, id]
-    );
-
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'الشجرة غير موجودة' });
+    const typed = Buffer.from(toLatinDigits(req.body.code).replace(/\D/g, ''));
+    const real = Buffer.from(tree.family_code);
+    if (typed.length !== real.length || !crypto.timingSafeEqual(typed, real)) {
+      codeTries.miss(tree.id);
+      return res.status(403).json({ error: 'الرمز غير صحيح. تأكد منه مع اللي أرسل لك الرابط' });
     }
-
-    res.json({ tree: rows[0] });
+    res.json({ pass: signFamilyPass(tree) });
   } catch (err) {
-    console.error('Update tree error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    next(err);
   }
 });
 
-// DELETE /api/trees/:id — delete tree
-router.delete('/:id', requireAuth, async (req, res) => {
-  const { id } = req.params;
-  const userId = req.user.id;
-
+// Name, and who can open the link
+router.put('/:treeId', requireAuth, requireTreeAdmin, async (req, res, next) => {
+  const { name, visibility } = req.body;
+  if (visibility !== undefined && !['family', 'link'].includes(visibility)) {
+    return res.status(400).json({ error: 'اختيار غير صحيح' });
+  }
   try {
-    // Global admin bypasses membership check
-    if (!req.user.isAdmin) {
-      const { rows: members } = await pool.query(
-        `SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2`,
-        [userId, id]
-      );
-      if (members.length === 0 || members[0].role !== 'admin') {
-        return res.status(403).json({ error: 'ليس لديك صلاحية الحذف' });
-      }
-    }
-
-    // Must clear root_person_id before deleting (circular FK)
-    await pool.query(`UPDATE family_trees SET root_person_id = NULL WHERE id = $1`, [id]);
-    await pool.query(`DELETE FROM family_trees WHERE id = $1`, [id]);
-
-    res.json({ message: 'تم حذف الشجرة بنجاح' });
+    await pool.query(
+      `UPDATE family_trees SET name = COALESCE($2, name), visibility = COALESCE($3, visibility), updated_at = NOW() WHERE id = $1`,
+      [req.params.treeId, String(name || '').trim().slice(0, 120) || null, visibility ?? null]
+    );
+    res.json({ ok: true });
   } catch (err) {
-    console.error('Delete tree error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    next(err);
+  }
+});
+
+// A new code: everyone but the admins has to enter it again
+router.post('/:treeId/new-code', requireAuth, requireTreeAdmin, async (req, res, next) => {
+  try {
+    const { rows: [tree] } = await pool.query(
+      'UPDATE family_trees SET family_code = $2, code_version = code_version + 1 WHERE id = $1 RETURNING family_code',
+      [req.params.treeId, newCode()]
+    );
+    await pool.query(`DELETE FROM tree_members WHERE family_tree_id = $1 AND role = 'viewer'`, [req.params.treeId]);
+    res.json({ familyCode: tree.family_code });
+  } catch (err) {
+    next(err);
   }
 });
 

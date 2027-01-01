@@ -1,8 +1,12 @@
 const pool = require('./pool');
 const bcrypt = require('bcryptjs');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 
 async function seed() {
+  if (!process.env.SEED_ADMIN_PASSWORD) {
+    throw new Error('Set SEED_ADMIN_PASSWORD to a password of your own before seeding.');
+  }
+
   const client = await pool.connect();
 
   try {
@@ -10,7 +14,7 @@ async function seed() {
 
     // 1. Create admin user
     const newUserId = uuidv4();
-    const passwordHash = await bcrypt.hash('admin123', 10);
+    const passwordHash = await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD, 12);
     await client.query(
       `INSERT INTO users (id, email, password_hash, name) VALUES ($1, $2, $3, $4)
        ON CONFLICT (email) DO NOTHING`,
@@ -217,7 +221,7 @@ async function seed() {
 
     console.log('✅ Seed data created successfully');
     console.log(`   Tree: عائلة الفلاني (slug: al-falani)`);
-    console.log(`   Admin: admin@shajara.app / admin123`);
+    console.log(`   Admin: admin@shajara.app, with the password you set`);
     console.log(`   Persons: 15 across 4 generations`);
     console.log(`   Includes: 2 wives for root, cousin marriage in generation 3-4`);
   } catch (err) {
