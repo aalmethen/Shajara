@@ -1,288 +1,172 @@
 const express = require('express');
-const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { requireTreeAdmin } = require('../middleware/treeAccess');
-const { logAudit } = require('../utils/auditLog');
-const { getTreeGraph } = require('../utils/graphTraversal');
+const { changeTree, UserError } = require('../utils/changes');
+const { getTreeData } = require('../utils/treeData');
+const { birthYear } = require('../utils/privacy');
+const { toLatinDigits } = require('../utils/digits');
 
 const router = express.Router({ mergeParams: true });
 
+const MAX_PEOPLE = 5000;
+const text = (value, max) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, max) || null;
+const date = (value) => text(toLatinDigits(value), 20)?.match(/^\d{4}(-\d{2}){0,2}/)?.[0] || null;
+const key = (name) => String(name ?? '').replace(/[\u064B-\u065F\u0640\s]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+
 /**
- * Resolve a name to a person UUID.
- * Prefers exact match on first_name + family_name, falls back to first_name only.
- * Filters by expected gender if provided.
+ * Links that can't be right: a parent no older than the child, or a loop.
+ * Grandsons carry their great-grandfather's name, so a founder whose own father isn't in the file
+ * can match his descendant. In a loop, the link that points down the file is the wrong one. When
+ * that doesn't settle it, every link in the loop that came from a name is left out.
  */
-function resolveName(name, lookupMap, expectedGender) {
-  if (!name || !name.trim()) return { id: null, warning: null };
+function wrongLinks(links, added) {
+  const wrong = [];
+  const kept = new Set(links);
+  const drop = (link, sure) => { kept.delete(link); wrong.push({ link, sure }); };
 
-  const trimmed = name.trim();
-  const candidates = lookupMap.get(trimmed) || [];
-
-  if (candidates.length === 0) {
-    return { id: null, warning: `الاسم "${trimmed}" غير موجود في الشجرة` };
+  for (const link of links) {
+    const child = birthYear(link.child, { latest: true }), parent = birthYear(link.parent);
+    if (link.parent.id === link.child.id || (link.byName && child && parent && parent >= child)) drop(link, true);
   }
 
-  // Filter by gender if specified
-  let filtered = expectedGender
-    ? candidates.filter(c => c.gender === expectedGender)
-    : candidates;
-
-  if (filtered.length === 0) filtered = candidates; // fallback to all
-
-  if (filtered.length === 1) {
-    return { id: filtered[0].id, warning: null };
+  const lineOf = new Map(added.map(({ row }, i) => [row.id, i]));
+  for (;;) {
+    const up = new Map();
+    for (const link of kept) up.set(link.child.id, [...(up.get(link.child.id) || []), link]);
+    const loop = findLoop(up);
+    if (!loop) return wrong;
+    const guesses = loop.filter((l) => l.byName);
+    const down = guesses.filter((l) => lineOf.get(l.parent.id) > lineOf.get(l.child.id));
+    if (down.length === 1) drop(down[0], true);
+    else for (const link of guesses.length ? guesses : loop) drop(link, false);
   }
+}
 
-  // Multiple matches — return first and warn
-  return {
-    id: filtered[0].id,
-    warning: `الاسم "${trimmed}" غير فريد (${filtered.length} تطابق) — تم اختيار أول تطابق`,
-  };
+/** Follows parents upwards until someone comes up twice. Returns the links in that loop. */
+function findLoop(up) {
+  const finished = new Set();
+  for (const start of up.keys()) {
+    const path = [];
+    const onPath = new Set();
+    const walk = (id) => {
+      if (finished.has(id)) return null;
+      onPath.add(id);
+      for (const link of up.get(id) || []) {
+        path.push(link);
+        if (onPath.has(link.parent.id)) return path.slice(path.findIndex((l) => l.child.id === link.parent.id));
+        const loop = walk(link.parent.id);
+        if (loop) return loop;
+        path.pop();
+      }
+      onPath.delete(id);
+      finished.add(id);
+      return null;
+    };
+    const loop = walk(start);
+    if (loop) return loop;
+  }
+  return null;
 }
 
 /**
- * Build a lookup map: name -> [{ id, gender, first_name, family_name }]
- * Keys by: first_name, and first_name + family_name (space-separated)
+ * Add many people at once, as one change that can be undone.
+ * Parents and spouses are found by the ids inside the file (a backup of a tree), or by name
+ * (a spreadsheet). A name that fits two people is never guessed: it is left out and reported.
  */
-function buildLookupMap(persons) {
-  const map = new Map();
-
-  for (const p of persons) {
-    const firstName = p.first_name?.trim();
-    const fullName = p.family_name
-      ? `${firstName} ${p.family_name.trim()}`
-      : null;
-
-    // Index by first name
-    if (firstName) {
-      if (!map.has(firstName)) map.set(firstName, []);
-      map.get(firstName).push(p);
-    }
-
-    // Index by full name
-    if (fullName && fullName !== firstName) {
-      if (!map.has(fullName)) map.set(fullName, []);
-      map.get(fullName).push(p);
-    }
-  }
-
-  return map;
-}
-
-/**
- * Topological sort: persons with no parent refs first, then children
- */
-function topologicalSort(persons) {
-  // Group by whether they reference other persons in the import batch
-  const nameSet = new Set(persons.map(p => p.first_name?.trim()).filter(Boolean));
-
-  const noParents = [];
-  const withParents = [];
-
-  for (const p of persons) {
-    const hasFatherInBatch = p.father_name && nameSet.has(p.father_name.trim());
-    const hasMotherInBatch = p.mother_name && nameSet.has(p.mother_name.trim());
-
-    if (!hasFatherInBatch && !hasMotherInBatch) {
-      noParents.push(p);
-    } else {
-      withParents.push(p);
-    }
-  }
-
-  // Simple two-pass: insert no-parent persons first, then the rest
-  // For deeper hierarchies, we'd need a full topo-sort, but two passes covers most cases
-  return [...noParents, ...withParents];
-}
-
-// POST /api/trees/:treeId/import
-router.post('/', requireAuth, requireTreeAdmin, async (req, res) => {
-  const { treeId } = req.params;
-  const { persons: importPersons = [], spouses: importSpouses = [] } = req.body;
-
-  if (!Array.isArray(importPersons) || importPersons.length === 0) {
-    return res.status(400).json({ error: 'لا توجد بيانات أشخاص للاستيراد' });
-  }
-
-  const client = await pool.connect();
-  const warnings = [];
-  let personsImported = 0;
-  let spousesImported = 0;
-
+router.post('/', requireAuth, requireTreeAdmin, async (req, res, next) => {
   try {
-    await client.query('BEGIN');
+    const { persons, spouses = [] } = req.body;
+    if (!Array.isArray(persons) || !persons.length || !Array.isArray(spouses)) throw new UserError('الملف ما فيه أشخاص');
+    if (persons.length > MAX_PEOPLE) throw new UserError('الملف كبير. قسّمه على أكثر من ملف');
 
-    // Load existing persons reachable from this tree (for name resolution)
-    const { rows: treeRow } = await client.query(
-      'SELECT root_person_id, traversal_mode, depth_limit FROM family_trees WHERE id = $1',
-      [treeId]
-    );
+    const warnings = [];
+    let count = 0;
+    const result = await changeTree(req.params.treeId, req.user.id, 'add', async (edit) => {
+      const { persons: existing } = await getTreeData(edit.tree.id, edit.db);
+      const here = new Set(existing.map((p) => p.id));
+      if (persons.some((p) => here.has(p?.id))) throw new UserError('هذا الملف نسخة من نفس الشجرة، وأشخاصها موجودين. افتح شجرة جديدة وأضفه فيها');
+      const byFileId = new Map();
+      const byName = new Map();
+      const index = (row) => {
+        for (const name of new Set([key(row.first_name), key(`${row.first_name}${row.family_name || ''}`)])) {
+          if (!byName.has(name)) byName.set(name, []);
+          byName.get(name).push(row);
+        }
+      };
+      existing.forEach(index);
 
-    let existingPersons = [];
-    if (treeRow.length > 0 && treeRow[0].root_person_id) {
-      const graph = await getTreeGraph(
-        treeRow[0].root_person_id,
-        treeRow[0].traversal_mode || 'descendants',
-        treeRow[0].depth_limit || 20
-      );
-      existingPersons = graph.persons;
-    }
-
-    // Build lookup map from existing persons
-    const lookupMap = buildLookupMap(existingPersons);
-
-    // Sort import list: parents before children
-    const sorted = topologicalSort(importPersons);
-
-    // First pass: insert persons
-    for (const p of sorted) {
-      // Validate required fields
-      if (!p.first_name || !p.gender) {
-        warnings.push(`تم تخطي صف بدون اسم أو جنس: ${JSON.stringify(p)}`);
-        continue;
+      const added = [];
+      for (const p of persons) {
+        const first_name = text(p?.first_name, 60);
+        const gender = { male: 'male', ذكر: 'male', female: 'female', أنثى: 'female' }[p?.gender];
+        if (!first_name || !gender) { warnings.push(`${first_name || 'سطر بدون اسم'}: ناقص الاسم أو الجنس، فما انضاف`); continue; }
+        const deceased = /^(deceased|متوف)/.test(String(p.status ?? '').trim()) || !!date(p.death_date);
+        const row = await edit.addPerson({
+          first_name, gender, family_name: text(p.family_name, 60), status: deceased ? 'deceased' : 'alive',
+          birth_date: date(p.birth_date), death_date: date(p.death_date), bio: String(p.bio ?? '').trim().slice(0, 2000) || null,
+        });
+        if (p.id) byFileId.set(p.id, row);
+        index(row);
+        added.push({ from: p, row });
       }
+      if (!added.length) throw new UserError('ما فيه ولا شخص ينضاف من الملف');
+      count = added.length;
 
-      // Normalize gender
-      let gender = p.gender;
-      if (gender === 'ذكر') gender = 'male';
-      if (gender === 'أنثى') gender = 'female';
-      if (gender !== 'male' && gender !== 'female') {
-        warnings.push(`جنس غير صالح "${p.gender}" للشخص "${p.first_name}" — تم تخطيه`);
-        continue;
-      }
+      const find = (id, name, gender, who) => {
+        if (id && byFileId.has(id)) return { row: byFileId.get(id) };
+        if (!text(name, 200)) {
+          if (id) warnings.push(`${who || 'زواج'}: مربوط بشخص مو موجود في الملف`);
+          return null;
+        }
+        const matches = (byName.get(key(name)) || []).filter((m) => !gender || m.gender === gender);
+        if (matches.length === 1) return { row: matches[0], byName: true };
+        warnings.push(matches.length
+          ? `${who || 'زواج'}: فيه أكثر من ${name}، فما ربطناه. اربطه من صفحته`
+          : `${who || 'زواج'}: ما لقينا ${name}`);
+        return null;
+      };
 
-      // Normalize status
-      let status = p.status || 'alive';
-      if (status === 'حي') status = 'alive';
-      if (status === 'متوفى') status = 'deceased';
-      if (status !== 'alive' && status !== 'deceased') status = 'alive';
-
-      // Resolve parent names to IDs
-      let fatherId = p.father_id || null;
-      let motherId = p.mother_id || null;
-
-      if (!fatherId && p.father_name) {
-        const result = resolveName(p.father_name, lookupMap, 'male');
-        fatherId = result.id;
-        if (result.warning) warnings.push(result.warning);
-      }
-
-      if (!motherId && p.mother_name) {
-        const result = resolveName(p.mother_name, lookupMap, 'female');
-        motherId = result.id;
-        if (result.warning) warnings.push(result.warning);
-      }
-
-      // Insert person with home_tree_id (no family_tree_id)
-      const { rows } = await client.query(
-        `INSERT INTO persons (first_name, family_name, gender, father_id, mother_id, birth_date, death_date, status, bio, home_tree_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         RETURNING *`,
-        [
-          p.first_name.trim(),
-          p.family_name?.trim() || null,
-          gender,
-          fatherId,
-          motherId,
-          p.birth_date || null,
-          p.death_date || null,
-          status,
-          p.bio || null,
-          treeId,
-          req.user.id,
-        ]
-      );
-
-      const inserted = rows[0];
-      personsImported++;
-
-      // If tree has no root and this person has no father, set as root
-      if (treeRow.length > 0 && !treeRow[0].root_person_id && !fatherId) {
-        await client.query(
-          'UPDATE family_trees SET root_person_id = $1 WHERE id = $2 AND root_person_id IS NULL',
-          [inserted.id, treeId]
-        );
-        treeRow[0].root_person_id = inserted.id;
-      }
-
-      // Add to lookup map for subsequent parent resolution
-      const firstName = inserted.first_name.trim();
-      if (!lookupMap.has(firstName)) lookupMap.set(firstName, []);
-      lookupMap.get(firstName).push(inserted);
-
-      if (inserted.family_name) {
-        const fullName = `${firstName} ${inserted.family_name.trim()}`;
-        if (!lookupMap.has(fullName)) lookupMap.set(fullName, []);
-        lookupMap.get(fullName).push(inserted);
-      }
-
-      await logAudit({
-        familyTreeId: treeId,
-        action: 'add',
-        entityType: 'person',
-        entityId: inserted.id,
-        changedBy: req.user.id,
-        newValue: inserted,
+      const links = [];
+      added.forEach(({ from, row }, line) => {
+        for (const [field, gender] of [['father', 'male'], ['mother', 'female']]) {
+          const found = find(from[`${field}_id`], from[`${field}_name`], gender, row.first_name);
+          if (found) links.push({ field: `${field}_id`, child: row, parent: found.row, byName: found.byName, line });
+        }
       });
-    }
-
-    // Second pass: insert spouse relationships
-    for (const s of importSpouses) {
-      let personAId = s.person_a_id || null;
-      let personBId = s.person_b_id || null;
-
-      if (!personAId && s.person_a_name) {
-        const result = resolveName(s.person_a_name, lookupMap, null);
-        personAId = result.id;
-        if (result.warning) warnings.push(result.warning);
+      for (const { link, sure } of wrongLinks(links, added)) {
+        links.splice(links.indexOf(link), 1);
+        warnings.push(`${link.child.first_name}: ${sure ? 'ما ربطناه' : 'ما قدرنا نتأكد من ربطه'} مع ${link.parent.first_name}. راجعه من صفحته`);
+      }
+      for (const { row } of added) {
+        const mine = links.filter((l) => l.child === row);
+        if (mine.length) await edit.editPerson(row, Object.fromEntries(mine.map((l) => [l.field, l.parent.id])));
       }
 
-      if (!personBId && s.person_b_name) {
-        const result = resolveName(s.person_b_name, lookupMap, null);
-        personBId = result.id;
-        if (result.warning) warnings.push(result.warning);
+      const married = new Set();
+      for (const s of spouses) {
+        const a = find(s?.person_a_id, s?.person_a_name)?.row;
+        const b = find(s?.person_b_id, s?.person_b_name)?.row;
+        const pair = a && b && [a.id, b.id].sort().join();
+        if (!pair || a.gender === b.gender || married.has(pair)) { warnings.push('زواج ما انضاف لأنه مكرر أو أحد الزوجين غير واضح'); continue; }
+        married.add(pair);
+        await edit.addSpouse(a, b, {
+          status: ['married', 'divorced', 'widowed'].includes(s.status) ? s.status : 'married',
+          marriage_order: Number.isInteger(s.marriage_order) ? s.marriage_order : undefined,
+          marriage_date: date(s.marriage_date), divorce_date: date(s.divorce_date),
+        });
       }
 
-      if (!personAId || !personBId) {
-        warnings.push(`تم تخطي علاقة زواج: لم يتم العثور على أحد الزوجين (${s.person_a_name || s.person_a_id} - ${s.person_b_name || s.person_b_id})`);
-        continue;
+      if (!edit.tree.root_person_id) {
+        const oldRoot = byFileId.get(req.body.root_person_id);
+        const top = oldRoot || added.find(({ row }) => row.gender === 'male' && !links.some((l) => l.child === row))?.row || added[0].row;
+        await edit.setRoot(top.id);
       }
-
-      // Normalize status
-      let status = s.status || 'married';
-      if (status === 'متزوج' || status === 'متزوجان') status = 'married';
-      if (status === 'مطلق' || status === 'مطلقان') status = 'divorced';
-      if (status === 'أرمل' || status === 'أرملة') status = 'widowed';
-
-      await client.query(
-        `INSERT INTO spouses (person_a_id, person_b_id, marriage_date, divorce_date, marriage_order, status, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          personAId,
-          personBId,
-          s.marriage_date || null,
-          s.divorce_date || null,
-          s.marriage_order || 1,
-          status,
-          req.user.id,
-        ]
-      );
-
-      spousesImported++;
-    }
-
-    await client.query('COMMIT');
-
-    res.json({
-      imported: { persons: personsImported, spouses: spousesImported },
-      warnings,
+      await edit.raiseRoot();
+      return { type: 'person', id: added[0].row.id };
     });
+    res.json({ persons: count, warnings, changeId: result.changeId });
   } catch (err) {
-    await client.query('ROLLBACK');
-    console.error('Import error:', err);
-    res.status(500).json({ error: 'خطأ في استيراد البيانات: ' + (err.message || '') });
-  } finally {
-    client.release();
+    next(err);
   }
 });
 

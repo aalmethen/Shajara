@@ -1,185 +1,69 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { treesAPI } from '../api/client';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { treesAPI, errorText } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import Layout from '../components/Layout';
+import { peopleCount } from '../lib/words';
 import Button from '../components/ui/Button';
-import Input from '../components/ui/Input';
-import Modal from '../components/ui/Modal';
+import Field, { Notice } from '../components/ui/Field';
+import Page from '../components/ui/Page';
+import Sheet from '../components/ui/Sheet';
 
 export default function Dashboard() {
-  const [trees, setTrees] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newTreeName, setNewTreeName] = useState('');
-  const [newTreeDescription, setNewTreeDescription] = useState('');
-  const [newTreeSlug, setNewTreeSlug] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
+  const { logout } = useAuth();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const isGlobalAdmin = user?.is_admin;
+  const [trees, setTrees] = useState(null);
+  const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetchTrees();
+    treesAPI.list().then((res) => setTrees(res.trees)).catch((err) => { setTrees([]); setError(errorText(err)); });
   }, []);
 
-  const fetchTrees = async () => {
-    try {
-      const res = await treesAPI.list();
-      setTrees(res.data.trees);
-    } catch (err) {
-      console.error('Failed to load trees:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreateTree = async (e) => {
+  const create = async (e) => {
     e.preventDefault();
+    setBusy(true);
     setError('');
-    setCreating(true);
-
     try {
-      const res = await treesAPI.create({
-        name: newTreeName,
-        description: newTreeDescription || undefined,
-        slug: newTreeSlug || undefined,
-      });
-      const tree = res.data.tree;
-      setShowCreateModal(false);
-      setNewTreeName('');
-      setNewTreeDescription('');
-      setNewTreeSlug('');
+      const { tree } = await treesAPI.create(name);
       navigate(`/tree/${tree.slug}`);
     } catch (err) {
-      setError(err.response?.data?.error || 'حدث خطأ في إنشاء الشجرة');
-    } finally {
-      setCreating(false);
+      setError(errorText(err));
+      setBusy(false);
     }
   };
 
   return (
-    <Layout>
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-800">
-              {isGlobalAdmin ? 'كل الشجرات' : 'شجراتي'}
-            </h1>
-            <p className="text-gray-400 text-sm mt-1">
-              {isGlobalAdmin ? 'إدارة جميع شجرات العائلة' : 'إدارة شجرات العائلة الخاصة بك'}
-            </p>
-          </div>
-          <Button onClick={() => setShowCreateModal(true)}>
-            + إنشاء شجرة جديدة
-          </Button>
-        </div>
+    <Page
+      title="شجراتي"
+      actions={<button type="button" onClick={() => { logout(); navigate('/'); }} className="min-h-11 rounded-lg px-3 text-[#e3cf9b]">خروج</button>}
+    >
+      {!adding && <Notice>{error}</Notice>}
+      {trees === null && <p role="status" className="text-muted">لحظة…</p>}
+      <ul className="space-y-3">
+        {trees?.map((tree) => (
+          <li key={tree.id}>
+            <Link to={`/tree/${tree.slug}`} className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4 hover:bg-sand">
+              <span><b className="block text-lg">{tree.name}</b><span className="text-muted">{peopleCount(tree.person_count)}</span></span>
+              <span className="shrink-0 rounded-full bg-sand px-3 py-1 text-sm font-bold text-gold-dark">{tree.role === 'admin' ? 'مسؤول' : 'عضو'}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {trees?.length === 0 && !error && <p className="mb-2 text-lg text-muted">ما عندك شجرة للحين.</p>}
+      {trees && <Button look={trees.length ? 'outline' : 'primary'} className="mt-4 w-full" onClick={() => setAdding(true)}>+ شجرة جديدة</Button>}
 
-        {/* Trees Grid */}
-        {loading ? (
-          <div className="text-center py-20 text-gray-400">جاري التحميل...</div>
-        ) : trees.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="text-5xl mb-4">🌱</div>
-            <h2 className="text-xl text-gray-500 mb-2">لا توجد شجرات بعد</h2>
-            <p className="text-gray-400 text-sm mb-6">أنشئ شجرة عائلتك الأولى</p>
-            <Button onClick={() => setShowCreateModal(true)}>
-              إنشاء شجرة جديدة
-            </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {trees.map((tree) => (
-              <div
-                key={tree.id}
-                onClick={() => navigate(`/tree/${tree.slug}`)}
-                className="bg-white border border-gray-200 rounded-xl p-6 hover:border-gold-500/50 hover:shadow-md transition-all cursor-pointer group"
-              >
-                <div className="flex items-start justify-between mb-4">
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800 group-hover:text-gold-500 transition-colors">
-                      {tree.name}
-                    </h3>
-                    {tree.description && (
-                      <p className="text-gray-400 text-sm mt-1 line-clamp-2">{tree.description}</p>
-                    )}
-                  </div>
-                  <span className="text-xs px-2 py-1 bg-gray-100 rounded-full text-gray-500">
-                    {tree.role === 'admin' ? 'مدير' : 'مشاهد'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between text-xs text-gray-400">
-                  <span>{tree.person_count || 0} شخص</span>
-                  <span>{new Date(tree.created_at).toLocaleDateString('ar-SA')}</span>
-                </div>
-
-                {isGlobalAdmin && tree.owner_name && (
-                  <div className="text-xs text-gray-400 mt-2">
-                    المالك: {tree.owner_name}
-                  </div>
-                )}
-
-                <div className="mt-3 pt-3 border-t border-gray-100">
-                  <span className="text-xs text-gray-400 font-mono" dir="ltr">
-                    /tree/{tree.slug}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Create Tree Modal */}
-        <Modal
-          isOpen={showCreateModal}
-          onClose={() => setShowCreateModal(false)}
-          title="إنشاء شجرة جديدة"
-        >
-          <form onSubmit={handleCreateTree} className="space-y-4">
-            {error && (
-              <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm">
-                {error}
-              </div>
-            )}
-
-            <Input
-              label="اسم الشجرة"
-              value={newTreeName}
-              onChange={(e) => setNewTreeName(e.target.value)}
-              placeholder="مثال: عائلة الفلاني"
-              required
-            />
-
-            <Input
-              label="الوصف (اختياري)"
-              value={newTreeDescription}
-              onChange={(e) => setNewTreeDescription(e.target.value)}
-              placeholder="وصف مختصر للشجرة"
-            />
-
-            <Input
-              label="رابط مخصص (اختياري)"
-              value={newTreeSlug}
-              onChange={(e) => setNewTreeSlug(e.target.value)}
-              placeholder="al-falani"
-              dir="ltr"
-            />
-            <p className="text-xs text-gray-400">سيكون الرابط: /tree/{newTreeSlug || '...'}</p>
-
-            <div className="flex gap-3 pt-2">
-              <Button type="submit" disabled={creating || !newTreeName.trim()}>
-                {creating ? 'جاري الإنشاء...' : 'إنشاء'}
-              </Button>
-              <Button variant="secondary" onClick={() => setShowCreateModal(false)}>
-                إلغاء
-              </Button>
-            </div>
+      {adding && (
+        <Sheet title="شجرة جديدة" onClose={() => setAdding(false)}>
+          <form onSubmit={create} className="space-y-4">
+            <Notice>{error}</Notice>
+            <Field label="اسم الشجرة" value={name} onChange={(e) => setName(e.target.value)} placeholder="عائلة الفلاني" maxLength={120} autoFocus required />
+            <p className="text-muted">محد يشوفها إلا اللي ترسل له الرابط ورمز العائلة.</p>
+            <Button type="submit" disabled={busy || !name.trim()} className="w-full">ابدأ</Button>
           </form>
-        </Modal>
-      </div>
-    </Layout>
+        </Sheet>
+      )}
+    </Page>
   );
 }

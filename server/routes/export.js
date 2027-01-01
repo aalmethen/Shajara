@@ -2,7 +2,7 @@ const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { requireTreeAdmin } = require('../middleware/treeAccess');
-const { getTreeGraph } = require('../utils/graphTraversal');
+const { getTreeData } = require('../utils/treeData');
 
 const router = express.Router({ mergeParams: true });
 
@@ -11,7 +11,8 @@ const router = express.Router({ mergeParams: true });
  */
 function csvEscape(value) {
   if (value == null) return '';
-  const str = String(value);
+  // A leading = + - @ would run as a formula in a spreadsheet.
+  const str = String(value).replace(/^([=+\-@\t\r])/, "'$1");
   if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return '"' + str.replace(/"/g, '""') + '"';
   }
@@ -33,16 +34,7 @@ router.get('/', requireAuth, requireTreeAdmin, async (req, res) => {
     }
     const tree = trees[0];
 
-    // Use graph traversal to get persons and spouses for this tree view
-    const graph = await getTreeGraph(
-      tree.root_person_id,
-      tree.traversal_mode || 'descendants',
-      tree.depth_limit || 20
-    );
-
-    const persons = graph.persons;
-    const spouses = graph.spouses;
-
+    const { persons, spouses } = await getTreeData(tree.id);
     // Build person map for name resolution
     const personMap = new Map(persons.map(p => [p.id, p]));
 
@@ -98,8 +90,6 @@ router.get('/', requireAuth, requireTreeAdmin, async (req, res) => {
           description: tree.description,
           slug: tree.slug,
           root_person_id: tree.root_person_id,
-          traversal_mode: tree.traversal_mode,
-          depth_limit: tree.depth_limit,
         },
         persons: persons.map(p => {
           const father = p.father_id ? personMap.get(p.father_id) : null;

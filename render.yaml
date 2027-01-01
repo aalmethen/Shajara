@@ -1,0 +1,22 @@
+# One free web service that runs the whole app: the API, and the built site next to it.
+# In Render: New > Blueprint, pick this repository and branch.
+services:
+  - type: web
+    name: shajara-family
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: first-release
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SIGNUP_CODE
+        generateValue: true
+      - key: NODE_ENV
+        value: production

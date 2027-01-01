@@ -1,87 +1,36 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import Layout from '../components/Layout';
+import { useAuth } from '../contexts/AuthContext';
+import { readTreeLink } from '../lib/share';
+import Button from '../components/ui/Button';
+import Field, { Notice } from '../components/ui/Field';
+import Page from '../components/ui/Page';
 
 export default function Home() {
-  const [slug, setSlug] = useState('');
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const [link, setLink] = useState('');
+  const [error, setError] = useState('');
 
-  const handleViewTree = (e) => {
+  const open = (e) => {
     e.preventDefault();
-    if (slug.trim()) {
-      navigate(`/tree/${slug.trim()}`);
-    }
+    const slug = readTreeLink(link);
+    if (slug) navigate(`/tree/${encodeURIComponent(slug)}`);
+    else setError('هذا مو رابط شجرة. انسخ الرابط كامل من الرسالة.');
   };
 
   return (
-    <Layout>
-      <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center px-4 pattern-overlay">
-        {/* Hero */}
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="mb-6">
-            <span className="text-6xl mb-4 block">🌳</span>
-          </div>
-          <h1 className="text-5xl md:text-6xl font-bold mb-4 font-amiri text-gold-gradient">
-            شَجَرَة
-          </h1>
-          <p className="text-xl text-gray-600 mb-2">
-            منصة شجرة العائلة
-          </p>
-          <p className="text-gray-400 text-sm leading-relaxed max-w-lg mx-auto">
-            أنشئ شجرة عائلتك وشاركها مع أفراد العائلة. تدعم النسب العربي، تعدد الزوجات، ونسب الذكور
-          </p>
-        </div>
-
-        {/* CTAs */}
-        <div className="flex flex-col sm:flex-row gap-6 items-center w-full max-w-lg">
-          {/* Create tree */}
-          <Link
-            to="/register"
-            className="w-full sm:w-auto bg-gold-500 text-white px-8 py-3 rounded-xl text-lg font-semibold hover:bg-gold-400 transition-all hover:shadow-lg hover:shadow-gold-500/20 text-center"
-          >
-            أنشئ شجرة عائلتك
-          </Link>
-
-          {/* View existing tree */}
-          <div className="w-full sm:w-auto">
-            <form onSubmit={handleViewTree} className="flex gap-2">
-              <input
-                type="text"
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                placeholder="رابط الشجرة..."
-                className="flex-1 px-4 py-3 bg-white border border-gray-300 rounded-xl text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gold-500 focus:border-transparent text-sm"
-                dir="ltr"
-              />
-              <button
-                type="submit"
-                className="px-4 py-3 bg-gray-100 border border-gray-300 rounded-xl text-gray-600 hover:text-gray-800 hover:bg-gray-200 transition-colors cursor-pointer"
-              >
-                عرض
-              </button>
-            </form>
-          </div>
-        </div>
-
-        {/* Features */}
-        <div className="mt-20 grid grid-cols-1 sm:grid-cols-3 gap-8 max-w-3xl mx-auto text-center">
-          <div className="p-4">
-            <div className="text-3xl mb-3">📜</div>
-            <h3 className="text-gold-500 font-semibold mb-1">النسب التلقائي</h3>
-            <p className="text-gray-400 text-sm">يُبنى النسب تلقائياً من سلسلة الآباء</p>
-          </div>
-          <div className="p-4">
-            <div className="text-3xl mb-3">🔗</div>
-            <h3 className="text-gold-500 font-semibold mb-1">رابط مشاركة</h3>
-            <p className="text-gray-400 text-sm">شارك الشجرة بدون تسجيل دخول</p>
-          </div>
-          <div className="p-4">
-            <div className="text-3xl mb-3">👨‍👩‍👧‍👦</div>
-            <h3 className="text-gold-500 font-semibold mb-1">تعدد الزوجات</h3>
-            <p className="text-gray-400 text-sm">دعم كامل لتعدد الزوجات وزواج الأقارب</p>
-          </div>
-        </div>
-      </div>
-    </Layout>
+    <Page narrow>
+      <h1 className="font-amiri text-4xl leading-relaxed font-bold text-gold">شجرة عائلتكم، للعائلة بس</h1>
+      <p className="mt-2 mb-6 text-lg">افتح الرابط اللي وصلك بالواتساب، اختر اسمك، وشوف شلون يقرب لك أي شخص.</p>
+      <form onSubmit={open} className="space-y-4 rounded-2xl border border-line bg-white p-5">
+        <Notice>{error}</Notice>
+        <Field label="رابط الشجرة" value={link} onChange={(e) => setLink(e.target.value)} placeholder="الصق الرابط هني" dir="auto" autoComplete="off" required />
+        <Button type="submit" className="w-full">افتح الشجرة</Button>
+      </form>
+      <p className="mt-8 text-center">
+        <Link to={user ? '/dashboard' : '/login'} className="inline-block p-2 font-bold text-gold underline">{user ? 'شجراتي' : 'دخول مسؤول الشجرة'}</Link>
+      </p>
+    </Page>
   );
 }
