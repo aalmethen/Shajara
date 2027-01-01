@@ -1,83 +1,72 @@
 import axios from 'axios';
 
-const api = axios.create({
-  baseURL: '/api',
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+const api = axios.create({ baseURL: '/api' });
 
-// Request interceptor — add JWT token
+const TOKEN = 'shajara_token';
+const passKey = (slug) => `shajara_pass:${slug}`;
+
+export const session = {
+  get: () => localStorage.getItem(TOKEN),
+  set: (token) => localStorage.setItem(TOKEN, token),
+  clear: () => localStorage.removeItem(TOKEN),
+};
+
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('shajara_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  const token = session.get();
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
-// Response interceptor — handle 401
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('shajara_token');
-      localStorage.removeItem('shajara_user');
-      // Only redirect if not already on auth pages
-      if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/register')) {
-        window.location.href = '/login';
-      }
-    }
-    return Promise.reject(error);
+// The login ended: go and log in, then come back to the same page.
+api.interceptors.response.use(undefined, (error) => {
+  const asked = error.config?.url || '';
+  if (error.response?.status === 401 && !asked.startsWith('/auth/')) {
+    session.clear();
+    const here = window.location.pathname + window.location.search;
+    window.location.assign(`/login?next=${encodeURIComponent(here)}`);
   }
-);
+  return Promise.reject(error);
+});
 
-// Auth API
+/** What to tell the person when a request fails. */
+export const errorText = (error) =>
+  error.response?.data?.error
+  || (error.response ? 'صار خطأ عندنا. جرّب مرة ثانية' : 'ما قدرنا نوصل. تأكد من النت وجرّب مرة ثانية');
+
+const data = (request) => request.then((res) => res.data);
+
 export const authAPI = {
-  register: (data) => api.post('/auth/register', data),
-  login: (data) => api.post('/auth/login', data),
-  me: () => api.get('/auth/me'),
+  register: (body) => data(api.post('/auth/register', body)),
+  login: (body) => data(api.post('/auth/login', body)),
+  me: () => data(api.get('/auth/me')),
 };
 
-// Trees API
 export const treesAPI = {
-  create: (data) => api.post('/trees', data),
-  list: () => api.get('/trees'),
-  getBySlug: (slug) => api.get(`/trees/${slug}`),
-  update: (id, data) => api.put(`/trees/${id}`, data),
-  delete: (id) => api.delete(`/trees/${id}`),
-  exportJSON: (treeId) => api.get(`/trees/${treeId}/export?format=json`, { responseType: 'blob' }),
-  exportCSV: (treeId) => api.get(`/trees/${treeId}/export?format=csv`, { responseType: 'blob' }),
-  importData: (treeId, data) => api.post(`/trees/${treeId}/import`, data),
-  relationship: (treeId, fromId, toId) => api.get(`/trees/${treeId}/relationship?from=${fromId}&to=${toId}`),
+  list: () => data(api.get('/trees')),
+  create: (name) => data(api.post('/trees', { name })),
+  open: (slug, { asGuest } = {}) => data(api.get(`/trees/${encodeURIComponent(slug)}`, {
+    params: asGuest ? { as: 'guest' } : {},
+    headers: localStorage.getItem(passKey(slug)) ? { 'X-Family-Pass': localStorage.getItem(passKey(slug)) } : {},
+  })),
+  async enter(slug, code) {
+    const { pass } = await data(api.post(`/trees/${encodeURIComponent(slug)}/enter`, { code }));
+    localStorage.setItem(passKey(slug), pass);
+  },
+  update: (id, body) => data(api.put(`/trees/${id}`, body)),
+  newCode: (id) => data(api.post(`/trees/${id}/new-code`)),
+  undo: (id, changeId) => data(api.post(`/trees/${id}/undo/${changeId}`)),
+  export: (id, format) => data(api.get(`/trees/${id}/export`, { params: { format }, responseType: 'blob' })),
+  import: (id, body) => data(api.post(`/trees/${id}/import`, body)),
 };
 
-// Persons API
 export const personsAPI = {
-  create: (treeId, data) => api.post(`/trees/${treeId}/persons`, data),
-  list: (treeId) => api.get(`/trees/${treeId}/persons`),
-  get: (treeId, id) => api.get(`/trees/${treeId}/persons/${id}`),
-  update: (treeId, id, data) => api.put(`/trees/${treeId}/persons/${id}`, data),
-  delete: (treeId, id) => api.delete(`/trees/${treeId}/persons/${id}`),
-  ancestors: (treeId, id) => api.get(`/trees/${treeId}/persons/${id}/ancestors`),
-  descendants: (treeId, id, mode = 'male') => api.get(`/trees/${treeId}/persons/${id}/descendants?mode=${mode}`),
-  nasab: (treeId, id) => api.get(`/trees/${treeId}/persons/${id}/nasab`),
-  search: (query, limit = 20) => api.get(`/persons/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+  add: (treeId, body) => data(api.post(`/trees/${treeId}/persons`, body)),
+  edit: (treeId, id, body) => data(api.put(`/trees/${treeId}/persons/${id}`, body)),
+  remove: (treeId, id) => data(api.delete(`/trees/${treeId}/persons/${id}`)),
 };
 
-// Spouses API
 export const spousesAPI = {
-  create: (treeId, data) => api.post(`/trees/${treeId}/spouses`, data),
-  update: (treeId, id, data) => api.put(`/trees/${treeId}/spouses/${id}`, data),
-  delete: (treeId, id) => api.delete(`/trees/${treeId}/spouses/${id}`),
+  add: (treeId, body) => data(api.post(`/trees/${treeId}/spouses`, body)),
+  edit: (treeId, id, body) => data(api.put(`/trees/${treeId}/spouses/${id}`, body)),
+  remove: (treeId, id) => data(api.delete(`/trees/${treeId}/spouses/${id}`)),
 };
-
-// Members API
-export const membersAPI = {
-  create: (treeId, data) => api.post(`/trees/${treeId}/members`, data),
-  list: (treeId) => api.get(`/trees/${treeId}/members`),
-  update: (treeId, id, data) => api.put(`/trees/${treeId}/members/${id}`, data),
-  delete: (treeId, id) => api.delete(`/trees/${treeId}/members/${id}`),
-};
-
-export default api;

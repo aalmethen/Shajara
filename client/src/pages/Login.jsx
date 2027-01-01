@@ -1,82 +1,65 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { errorText } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
-import Layout from '../components/Layout';
-import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+import Field, { Notice } from '../components/ui/Field';
+import Page from '../components/ui/Page';
 
-export default function Login() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+/** Login, and with `signUp` the form for someone starting a family's tree. */
+export default function Login({ signUp = false }) {
+  const { user, login, register } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [values, setValues] = useState({ name: '', email: '', password: '', signup_code: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
 
-  const handleSubmit = async (e) => {
+  // Only ever back to a page of this site.
+  const asked = params.get('next') || '';
+  const next = /^\/(tree|dashboard)(\/|$)/.test(asked) ? asked : '/dashboard';
+  if (user && !busy) return <Navigate to={next} replace />;
+
+  const submit = async (e) => {
     e.preventDefault();
+    setBusy(true);
     setError('');
-    setLoading(true);
-
     try {
-      await login(email, password);
-      navigate('/dashboard');
+      await (signUp ? register(values) : login({ email: values.email, password: values.password }));
+      navigate(next, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.error || 'حدث خطأ في تسجيل الدخول');
-    } finally {
-      setLoading(false);
+      setError(errorText(err));
+      setBusy(false);
     }
   };
 
   return (
-    <Layout>
-      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-gold-gradient font-amiri mb-2">تسجيل الدخول</h1>
-            <p className="text-gray-400 text-sm">ادخل إلى حسابك لإدارة شجراتك</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm space-y-4">
-            {error && (
-              <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm">
-                {error}
-              </div>
-            )}
-
-            <Input
-              label="البريد الإلكتروني"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="example@email.com"
-              dir="ltr"
-              required
-            />
-
-            <Input
-              label="كلمة المرور"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              dir="ltr"
-              required
-            />
-
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'جاري الدخول...' : 'دخول'}
-            </Button>
-
-            <p className="text-center text-gray-400 text-sm">
-              ليس لديك حساب؟{' '}
-              <Link to="/register" className="text-gold-500 hover:text-gold-400">
-                سجل الآن
-              </Link>
-            </p>
-          </form>
-        </div>
-      </div>
-    </Layout>
+    <Page narrow title={signUp ? 'حساب جديد' : 'دخول مسؤول الشجرة'}>
+      {!signUp && <p className="mb-4">تبي تشوف الشجرة بس؟ ما تحتاج حساب. افتح الرابط واكتب رمز العائلة.</p>}
+      <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-5">
+        <Notice>{error}</Notice>
+        {signUp && <Field label="رمز التسجيل" value={values.signup_code} onChange={set('signup_code')} autoComplete="off" dir="ltr" required />}
+        {signUp && <Field label="اسمك" value={values.name} onChange={set('name')} autoComplete="name" required />}
+        <Field label="البريد الإلكتروني" type="email" value={values.email} onChange={set('email')} autoComplete="email" dir="ltr" required />
+        <Field
+          label="كلمة المرور"
+          type="password"
+          value={values.password}
+          onChange={set('password')}
+          autoComplete={signUp ? 'new-password' : 'current-password'}
+          hint={signUp ? '٨ أحرف أو أكثر' : undefined}
+          minLength={signUp ? 8 : undefined}
+          dir="ltr"
+          required
+        />
+        <Button type="submit" disabled={busy} className="w-full">{busy ? 'لحظة…' : signUp ? 'سوّ الحساب' : 'دخول'}</Button>
+      </form>
+      <p className="mt-6 text-center">
+        {signUp
+          ? <Link to="/login" className="inline-block p-2 text-gold underline">عندي حساب</Link>
+          : <Link to="/register" className="inline-block p-2 text-gold underline">عندي رمز تسجيل وأبي أبدأ شجرة</Link>}
+      </p>
+    </Page>
   );
 }

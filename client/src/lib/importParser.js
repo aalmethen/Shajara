@@ -42,51 +42,25 @@ const GENDER_MAP = {
   'f': 'female',
 };
 
-// Status normalization
-const STATUS_MAP = {
-  'حي': 'alive',
-  'متوفى': 'deceased',
-  'متوفي': 'deceased',
-  'alive': 'alive',
-  'deceased': 'deceased',
-};
+// "متوفى", "متوفي", "متوفية", "متوفاة", "deceased"
+const readStatus = (value) => (/^(deceased|متوف)/i.test(String(value ?? '').trim()) ? 'deceased' : 'alive');
 
-/**
- * Parse a CSV line respecting quoted fields
- */
-function parseCSVLine(line) {
-  const fields = [];
-  let current = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-
-    if (inQuotes) {
-      if (ch === '"') {
-        if (i + 1 < line.length && line[i + 1] === '"') {
-          current += '"';
-          i++; // skip escaped quote
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        current += ch;
-      }
-    } else {
-      if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ',') {
-        fields.push(current.trim());
-        current = '';
-      } else {
-        current += ch;
-      }
-    }
+/** Rows of a CSV file. Quoted text may hold commas and new lines. */
+function parseRows(text, delimiter) {
+  const rows = [[]];
+  let field = '', quoted = false;
+  const endField = () => { rows.at(-1).push(field.trim()); field = ''; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') field += ch;
+      else if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === delimiter) endField();
+    else if (ch === '\n') { endField(); rows.push([]); } else if (ch !== '\r') field += ch;
   }
-
-  fields.push(current.trim());
-  return fields;
+  endField();
+  return rows.filter((row) => row.some(Boolean));
 }
 
 /**
@@ -103,19 +77,12 @@ export function parseCSV(text) {
     content = content.substring(1);
   }
 
-  const lines = content.split(/\r?\n/).filter(line => line.trim());
-
-  if (lines.length < 2) {
-    return { persons: [], errors: ['الملف لا يحتوي على بيانات كافية'] };
-  }
-
-  // Parse header row
-  const headerLine = lines[0];
-  const rawHeaders = parseCSVLine(headerLine);
-  const headers = rawHeaders.map(h => {
-    const trimmed = h.trim().replace(/^"|"$/g, '');
-    return COLUMN_MAP[trimmed] || trimmed;
-  });
+  // Excel writes ; instead of , on a computer set to Arabic.
+  const heading = content.split('\n', 1)[0];
+  const delimiter = [',', ';', '\t'].reduce((best, d) => (heading.split(d).length > heading.split(best).length ? d : best));
+  const [head, ...rows] = parseRows(content, delimiter);
+  if (!rows.length) return { persons: [], errors: ['الملف ما فيه أشخاص'] };
+  const headers = head.map((h) => COLUMN_MAP[h] || h);
 
   // Validate required columns
   if (!headers.includes('first_name')) {
@@ -129,8 +96,8 @@ export function parseCSV(text) {
 
   // Parse data rows
   const persons = [];
-  for (let i = 1; i < lines.length; i++) {
-    const fields = parseCSVLine(lines[i]);
+  for (let i = 1; i <= rows.length; i++) {
+    const fields = rows[i - 1];
     const person = {};
 
     for (let j = 0; j < headers.length; j++) {
@@ -160,11 +127,7 @@ export function parseCSV(text) {
     person.gender = normalizedGender;
 
     // Normalize status
-    if (person.status) {
-      person.status = STATUS_MAP[person.status.trim()] || 'alive';
-    } else {
-      person.status = 'alive';
-    }
+    person.status = readStatus(person.status);
 
     persons.push(person);
   }
@@ -183,7 +146,7 @@ export function parseJSON(text) {
   let data;
   try {
     data = JSON.parse(text);
-  } catch (e) {
+  } catch {
     return { persons: [], spouses: [], errors: ['ملف JSON غير صالح'] };
   }
 
@@ -222,14 +185,12 @@ export function parseJSON(text) {
     p.gender = normalizedGender;
 
     // Normalize status
-    if (p.status) {
-      p.status = STATUS_MAP[p.status.trim()] || 'alive';
-    }
+    p.status = readStatus(p.status);
 
     validPersons.push(p);
   }
 
-  return { persons: validPersons, spouses, errors };
+  return { persons: validPersons, spouses, root_person_id: data.tree?.root_person_id, errors };
 }
 
 /**

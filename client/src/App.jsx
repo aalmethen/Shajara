@@ -1,54 +1,30 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { Loading } from './components/ui/Status';
+import Dashboard from './pages/Dashboard';
 import Home from './pages/Home';
 import Login from './pages/Login';
-import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import TreeView from './pages/TreeView';
+import TreePage from './pages/TreePage';
 
-function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div className="h-screen bg-navy-900 flex items-center justify-center">
-        <div className="text-gray-400 animate-pulse">جاري التحميل...</div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return children;
-}
-
-function AppRoutes() {
-  return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route path="/tree/:slug" element={<TreeView />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-  );
+function NeedsLogin({ children }) {
+  const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  if (loading) return <Loading />;
+  return user ? children : <Navigate to={`/login?next=${encodeURIComponent(pathname)}`} replace />;
 }
 
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/login" element={<Login key="in" />} />
+          <Route path="/register" element={<Login key="up" signUp />} />
+          <Route path="/dashboard" element={<NeedsLogin><Dashboard /></NeedsLogin>} />
+          <Route path="/tree/:slug" element={<TreePage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </AuthProvider>
     </BrowserRouter>
   );
