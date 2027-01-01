@@ -54,7 +54,7 @@ Run `npm run migrate` on that empty database first. Never point the tests at a r
 4. Copy the database again as the way back, then run the upgrade on the real one.
 5. Put the real connection string in the service's `DATABASE_URL`, and deploy.
 6. Change each admin's password: `NEW_PASSWORD='...' npm run set-password -- someone@example.com`. The old sample password is refused.
-7. Point the rewrite in `client/vercel.json` at the new service, then merge. Vercel deploys `main`.
+7. Point the rewrite in `client/vercel.json` at the new service, then merge. Vercel deploys `main`. The service itself builds the `first-release` branch, and only when someone presses **Manual Deploy**.
 8. Send each family its new link and code from **مشاركة الشجرة**, and delete the test copy.
 
 Migration 011 closes every tree, gives each one a code, and removes the accounts that could open every family.
