@@ -3,14 +3,15 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { inviteAPI, errorText } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { inviteIn } from '../lib/share';
+import { loginOf } from '../lib/words';
 import Button from '../components/ui/Button';
 import { Hero } from '../components/ui/Door';
-import Field, { Notice } from '../components/ui/Field';
+import Field, { LoginField, Notice } from '../components/ui/Field';
 import { Loading } from '../components/ui/Status';
 
 const QUIET = 'inline-block p-2 font-bold text-door underline';
 
-/** Someone invited to edit a tree arrives here, and leaves with their own login, inside that tree. */
+/** Someone invited to edit a tree, or to run it, arrives here, and leaves with their own login, inside that tree. */
 export default function Invite() {
   const { hash } = useLocation();
   const token = inviteIn(hash);
@@ -22,13 +23,13 @@ function OneInvite({ token }) {
   const navigate = useNavigate();
   const [invite, setInvite] = useState(token ? { state: 'loading' } : { state: 'over', message: 'رابط الدعوة ناقص. انسخه كامل من الرسالة.' });
   const [hasAccount, setHasAccount] = useState(false);
-  const [values, setValues] = useState({ name: '', email: '', password: '' });
+  const [values, setValues] = useState({ name: '', login: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
 
   const enter = useCallback(
-    (slug, invited) => navigate(`/tree/${encodeURIComponent(slug)}`, { replace: true, state: invited ? { invited } : null }),
+    (slug, invitedTo) => navigate(`/tree/${encodeURIComponent(slug)}`, { replace: true, state: invitedTo ? { invitedTo } : null }),
     [navigate],
   );
 
@@ -48,7 +49,7 @@ function OneInvite({ token }) {
     setBusy(true);
     setError('');
     try {
-      enter(await work(), true);
+      enter(await work(), invite.role || 'editor');
     } catch (err) {
       const answer = err.response;
       if (answer?.data?.hasAccount) {
@@ -67,7 +68,7 @@ function OneInvite({ token }) {
   };
   const join = run(async () => (await inviteAPI.join(token)).slug);
   const signIn = run(async () => {
-    await login({ email: values.email, password: values.password });
+    await login({ login: values.login, password: values.password });
     return (await inviteAPI.join(token)).slug;
   });
   const register = run(() => registerInvited({ token, ...values }));
@@ -80,10 +81,10 @@ function OneInvite({ token }) {
       <>
         <Hero title={invite.tree || 'شجرة العائلة'} />
         <main className="mx-auto flex max-w-md flex-col items-center gap-4 px-5 pt-8 text-center">
-          <p className="text-lg">{isAdmin ? `أنت مسؤول هذي الشجرة. ${invite.open ? 'الدعوة ما انستخدمت، فأرسلها لصاحبها.' : 'هذي الدعوة ما عادت تشتغل.'}` : invite.message}</p>
+          <p className="text-lg">{isAdmin ? `أنت مسؤول هذي الشجرة. ${!invite.open ? 'هذي الدعوة ما عادت تشتغل.' : invite.main ? 'الدعوة ما انستخدمت، فأرسلها لصاحبها.' : ''}` : invite.message}</p>
           {isAdmin && <Button className="w-full" onClick={() => enter(invite.slug)}>افتح الشجرة</Button>}
           {invite.state === 'used' && (user
-            ? <p className="text-muted">إذا أنت اللي قبلتها، ادخل بالحساب اللي سوّيته وقتها. <button type="button" onClick={logout} className={QUIET}>خروج من {user.email}</button></p>
+            ? <p className="text-muted">إذا أنت اللي قبلتها، ادخل بالحساب اللي سوّيته وقتها. <button type="button" onClick={logout} className={QUIET}>خروج من <span dir="ltr">{loginOf(user)}</span></button></p>
             : <><p className="text-muted">أنت اللي قبلتها؟ ادخل بحسابك.</p><Button as={Link} to={`/login?next=${encodeURIComponent(`/tree/${invite.slug}`)}`} className="w-full">دخول</Button></>)}
           {invite.state === 'error' && <Button onClick={() => { setInvite({ state: 'loading' }); look(); }}>جرّب مرة ثانية</Button>}
           <Link to="/" className={QUIET}>الصفحة الرئيسية</Link>
@@ -92,15 +93,16 @@ function OneInvite({ token }) {
     );
   }
 
+  const runs = invite.role === 'admin';
   return (
     <>
-      <Hero title={invite.tree} text={`${invite.from} يدعوك تعدّل الشجرة`} />
+      <Hero title={invite.tree} text={runs ? `${invite.from} يدعوك تصير مسؤول عن الشجرة` : `${invite.from} يدعوك تعدّل الشجرة`} />
       <main className="mx-auto max-w-md px-4 py-5">
-        <p className="mb-4">تقدر تضيف أشخاص وتعدّل بياناتهم، بهالشجرة بس. الدعوة تشتغل مرة وحدة.</p>
+        <p className="mb-4">{runs ? 'تقدر تعدّل كل شي بهالشجرة، وتقرر منو يفتحها ومنو يعدّلها.' : 'تقدر تضيف أشخاص وتعدّل بياناتهم، بهالشجرة بس.'} الدعوة تشتغل مرة وحدة.</p>
         {user ? (
           <div className="space-y-4 rounded-2xl border border-hair bg-white p-5">
             <Notice>{error}</Notice>
-            <p>حسابك: <b>{user.name}</b><span dir="ltr" className="block text-right text-sm break-all text-muted">{user.email}</span></p>
+            <p>حسابك: <b>{user.name}</b><span dir="ltr" className="block text-right text-sm break-all text-muted">{loginOf(user)}</span></p>
             <Button disabled={busy} onClick={join} className="w-full">{busy ? 'لحظة…' : 'اقبل الدعوة'}</Button>
             <Button look="plain" disabled={busy} onClick={logout} className="w-full">هذا مو حسابي</Button>
           </div>
@@ -109,10 +111,16 @@ function OneInvite({ token }) {
             <form key={hasAccount ? 'in' : 'up'} onSubmit={hasAccount ? signIn : register} className="space-y-4 rounded-2xl border border-hair bg-white p-5">
               <Notice>{error}</Notice>
               {!hasAccount && <Field label="اسمك" value={values.name} onChange={set('name')} autoComplete="name" maxLength={60} required />}
-              <Field label="البريد الإلكتروني" hint={hasAccount ? undefined : 'تدخل فيه كل مرة، فتأكد إنه صحيح.'} type="email" value={values.email} onChange={set('email')} autoComplete="username" dir="ltr" required />
+              <LoginField
+                label={hasAccount ? 'اسم المستخدم أو البريد' : 'اختر اسم مستخدم'}
+                hint={hasAccount ? undefined : 'بالإنجليزي وبدون مسافات. تدخل فيه كل مرة. وتقدر تكتب بريدك بداله.'}
+                placeholder={hasAccount ? undefined : 'salem.k'}
+                value={values.login}
+                onChange={set('login')}
+              />
               <Field
                 label={hasAccount ? 'كلمة المرور' : 'اختر كلمة مرور'}
-                hint={hasAccount ? undefined : '٨ أحرف أو أكثر. احفظها، محد غيرك يعرفها.'}
+                hint={hasAccount ? undefined : '٨ أحرف أو أكثر. احفظها زين، لأن ما فيه طريقة ترجّعها لو نسيتها.'}
                 type="password"
                 value={values.password}
                 onChange={set('password')}

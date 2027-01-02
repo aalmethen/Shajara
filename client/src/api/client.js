@@ -11,6 +11,11 @@ export const session = {
   clear: () => localStorage.removeItem(TOKEN),
 };
 
+/** Kept after signing out: it opens nothing, and lets the server count wrong passwords typed elsewhere apart from this phone's. */
+const DEVICE = 'shajara_device';
+const device = { get: () => localStorage.getItem(DEVICE) || undefined, set: (token) => { if (token) localStorage.setItem(DEVICE, token); } };
+export const keepDevice = device.set;
+
 api.interceptors.request.use((config) => {
   const token = session.get();
   if (token) config.headers.Authorization = `Bearer ${token}`;
@@ -37,7 +42,8 @@ const data = (request) => request.then((res) => res.data);
 
 export const authAPI = {
   register: (body) => data(api.post('/auth/register', body)),
-  login: (body) => data(api.post('/auth/login', body)),
+  /** `login` is a username or an email. It goes as `email` too, for a server from before usernames. */
+  login: ({ login, password }) => data(api.post('/auth/login', { login, email: login, password, device: device.get() })),
   me: () => data(api.get('/auth/me')),
 };
 
@@ -64,7 +70,7 @@ export const treesAPI = {
 export const membersAPI = {
   list: (treeId) => data(api.get(`/trees/${treeId}/members`)),
   remove: (treeId, id) => data(api.delete(`/trees/${treeId}/members/${id}`)),
-  invite: (treeId, label) => data(api.post(`/trees/${treeId}/invites`, { label })),
+  invite: (treeId, body) => data(api.post(`/trees/${treeId}/invites`, body)),
   withdraw: (treeId, id) => data(api.delete(`/trees/${treeId}/invites/${id}`)),
 };
 
