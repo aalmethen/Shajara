@@ -6,9 +6,12 @@ const { UserError } = require('./changes');
 
 const sign = (user) => jwt.sign({ userId: user.id, email: user.email }, jwtSecret, { expiresIn: '7d' });
 
+/** One line of visible text. Invisible characters go: they can turn text around, or leave a name that looks empty. */
+const cleanLine = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim().slice(0, max) : '');
+
 /** What a new account needs: for someone starting a tree, and for someone invited to edit one. */
 const newAccount = [
-  body('name').isString().bail().trim().notEmpty().withMessage('اكتب اسمك').isLength({ max: 60 }).withMessage('الاسم طويل'),
+  body('name').isString().bail().customSanitizer((v) => cleanLine(v, 200)).matches(/[\p{L}\p{N}]/u).withMessage('اكتب اسمك').isLength({ max: 60 }).withMessage('الاسم طويل'),
   body('email').isString().bail().trim().isEmail().withMessage('البريد الإلكتروني غير صحيح'),
   body('password').isString().bail().isLength({ min: 8 }).withMessage('كلمة المرور لازم تكون ٨ أحرف أو أكثر')
     .isLength({ max: 200 }).withMessage('كلمة المرور طويلة').custom((v) => !isPublished(v)).withMessage('اختر كلمة مرور ثانية'),
@@ -29,8 +32,8 @@ async function createAccount(db, { name, email, hash, canStartTrees }) {
      ON CONFLICT (email) DO NOTHING RETURNING id, email, name`,
     [email, hash, name, canStartTrees]
   );
-  if (!user) throw new UserError(EMAIL_TAKEN);
+  if (!user) throw Object.assign(new UserError(EMAIL_TAKEN, 409), { hasAccount: true });
   return user;
 }
 
-module.exports = { sign, newAccount, firstError, hashPassword, emailTaken, createAccount, EMAIL_TAKEN };
+module.exports = { sign, cleanLine, newAccount, firstError, hashPassword, emailTaken, createAccount, EMAIL_TAKEN };

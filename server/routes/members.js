@@ -18,7 +18,7 @@ router.get('/', async (req, res, next) => {
           ORDER BY i.used_at DESC LIMIT 1) AS invited_as
        FROM tree_members tm JOIN users u ON u.id = tm.user_id
        WHERE tm.family_tree_id = $1
-       ORDER BY tm.role, tm.created_at`,
+       ORDER BY tm.role = 'viewer', tm.role, tm.created_at`,
       [treeId, req.user.id]
     );
     res.json({ members: rows, invites: await openInvites(treeId) });
@@ -30,8 +30,9 @@ router.get('/', async (req, res, next) => {
 // Nobody removes themselves, so a tree always keeps an admin.
 router.delete('/:id', async (req, res, next) => {
   const { treeId, id } = req.params;
-  const db = await pool.connect();
+  let db;
   try {
+    db = await pool.connect();
     await db.query('BEGIN');
     // One at a time per tree: two admins removing each other must not both succeed.
     await db.query('SELECT 1 FROM family_trees WHERE id = $1 FOR UPDATE', [treeId]);
@@ -47,10 +48,10 @@ router.delete('/:id', async (req, res, next) => {
     await db.query('COMMIT');
     res.json({ ok: true });
   } catch (err) {
-    await db.query('ROLLBACK');
+    await db?.query('ROLLBACK');
     next(err);
   } finally {
-    db.release();
+    db?.release();
   }
 });
 

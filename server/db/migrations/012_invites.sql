@@ -4,7 +4,7 @@
 -- 'editor' changes people and marriages. 'admin' also decides who opens and edits the tree.
 ALTER TYPE member_role_enum ADD VALUE IF NOT EXISTS 'editor';
 
--- An account made by an invite is for that tree. Starting a new tree still needs the sign-up code.
+-- An account made by an invite edits the trees it is invited to, and doesn't start new ones. The sign-up code decides who does.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS can_start_trees BOOLEAN NOT NULL DEFAULT true;
 
 CREATE TABLE IF NOT EXISTS tree_invites (

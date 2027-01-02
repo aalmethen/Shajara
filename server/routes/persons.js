@@ -152,7 +152,7 @@ module.exports = router;
 module.exports.undo = [requireAuth, requireTreeEditor, async (req, res, next) => {
   try {
     if (!isUuid(req.params.changeId)) throw new UserError('ما لقينا هذا التعديل', 404);
-    await undoChange(req.params.treeId, req.params.changeId);
+    await undoChange(req.params.treeId, req.user.id, req.params.changeId);
     res.json({ ok: true });
   } catch (err) {
     next(err);

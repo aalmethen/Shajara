@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { treesAPI, errorText } from '../api/client';
 import { findKinship } from '../lib/kinship';
 import { useMe, useTree } from '../hooks/useTree';
@@ -34,8 +34,11 @@ function OneTree({ slug }) {
   const [params, setParams] = useSearchParams(); // in the address, so the phone's back button works
   const [sheet, setSheet] = useState(null);
   // Someone an invite has just let in is told what they can do now.
-  const { state: arrived } = useLocation();
+  const { state: arrived, pathname } = useLocation();
+  const navigate = useNavigate();
   const [toast, setToast] = useState(() => (arrived?.invited ? { text: 'تقدر تعدّل الحين. افتح أي شخص واضغط «تعديل»' } : null));
+  // Said once: a page that reloads later doesn't say it again.
+  useEffect(() => { if (arrived?.invited) navigate(pathname, { replace: true }); }, [arrived, pathname, navigate]);
 
   const { status, tree, family, role, preview } = state;
   // A name that only came from a link is not put on the browser's tab.

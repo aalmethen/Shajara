@@ -90,7 +90,7 @@ export default function ShareView({ tree, role, onChanged, onPreview, ...given }
         <p className="text-sm text-muted">للي يبي يكتبه بيده بدل الرابط.</p>
         {confirmCode ? (
           <div className="mt-3 border-t border-hair pt-3 pb-1">
-            <p>الرابط والرمز القديمين يوقفون على طول، وكل العائلة تحتاج الرابط الجديد، ما عدا اللي لهم حساب تحت. نغيّرهم؟</p>
+            <p>الرابط والرمز القديمين يوقفون على طول، وكل العائلة تحتاج الرابط الجديد، ما عدا المسؤولين واللي يعدّلون. نغيّرهم؟</p>
             <div className="mt-2 flex gap-2">
               <Button disabled={busy} onClick={() => run(async () => { setChanged(await treesAPI.newCode(tree.id)); setConfirmCode(false); })}>غيّرهم</Button>
               <Button look="plain" onClick={() => setConfirmCode(false)}>خلهم</Button>

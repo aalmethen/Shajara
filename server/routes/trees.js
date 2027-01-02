@@ -25,8 +25,9 @@ router.post('/', requireAuth, async (req, res, next) => {
   const name = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
   if (!name) return res.status(400).json({ error: 'اكتب اسم العائلة' });
 
-  const db = await pool.connect();
+  let db;
   try {
+    db = await pool.connect();
     await db.query('BEGIN');
     const { rows: [me] } = await db.query('SELECT can_start_trees FROM users WHERE id = $1', [req.user.id]);
     if (!me?.can_start_trees) throw new UserError('حسابك لتعديل الشجرة اللي اندعيت لها بس', 403);
@@ -39,10 +40,10 @@ router.post('/', requireAuth, async (req, res, next) => {
     await db.query('COMMIT');
     res.status(201).json({ tree });
   } catch (err) {
-    await db.query('ROLLBACK');
+    await db?.query('ROLLBACK');
     next(err);
   } finally {
-    db.release();
+    db?.release();
   }
 });
 

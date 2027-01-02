@@ -8,6 +8,17 @@ class UserError extends Error {
 }
 
 /**
+ * Asked again once the tree is locked, because removing someone takes the same lock:
+ * an edit that was waiting behind their removal is refused.
+ */
+async function stillEdits(db, treeId, userId) {
+  const { rows } = await db.query(
+    `SELECT 1 FROM tree_members WHERE family_tree_id = $1 AND user_id = $2 AND role IN ('admin', 'editor')`, [treeId, userId]
+  );
+  if (!rows.length) throw new UserError('ما عاد عندك تعديل على هذي الشجرة', 403);
+}
+
+/**
  * Runs one edit to a tree and saves how to take it back, all or nothing.
  * `work(edit)` makes the edit through the helpers below, which note each step.
  */
@@ -18,6 +29,7 @@ async function changeTree(treeId, userId, action, work) {
     // One edit at a time per tree.
     const { rows: [tree] } = await db.query('SELECT id, root_person_id FROM family_trees WHERE id = $1 FOR UPDATE', [treeId]);
     if (!tree) throw new UserError('الشجرة غير موجودة', 404);
+    await stillEdits(db, treeId, userId);
 
     const steps = [];
     const edit = { db, tree, ...helpers(db, tree, userId, steps) };
@@ -169,11 +181,12 @@ async function isBelow(db, topId, id) {
 const CHANGED_SINCE = 'تغيّرت البيانات بعدها، فما نقدر نتراجع عنها. عدّلها من صفحة الشخص.';
 
 /** Takes one saved edit back, unless something else has been built on it since. */
-async function undoChange(treeId, changeId) {
+async function undoChange(treeId, userId, changeId) {
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
     const { rows: [tree] } = await db.query('SELECT root_person_id FROM family_trees WHERE id = $1 FOR UPDATE', [treeId]);
+    await stillEdits(db, treeId, userId);
     const { rows: [entry] } = await db.query(
       'SELECT id, new_value, undone_at FROM audit_log WHERE id = $1 AND family_tree_id = $2 FOR UPDATE', [changeId, treeId]
     );

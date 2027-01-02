@@ -44,6 +44,7 @@ app.get('/api/health', (req, res) => {
 
 if (hasSite) {
   app.use(express.static(site, { cacheControl: false }));
+  app.get('/invite', (req, res) => res.sendFile(path.join(site, 'invite.html'), { cacheControl: false }));
   // Every other page opens the site, which reads the address itself.
   app.get(/^\/(?!api\/|assets\/)/, (req, res) => res.sendFile(path.join(site, 'index.html'), { cacheControl: false }));
 }

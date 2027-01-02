@@ -20,7 +20,7 @@ export default function Invite() {
 function OneInvite({ token }) {
   const { user, loading, login, logout, registerInvited } = useAuth();
   const navigate = useNavigate();
-  const [invite, setInvite] = useState({ state: 'loading' });
+  const [invite, setInvite] = useState(token ? { state: 'loading' } : { state: 'over', message: 'رابط الدعوة ناقص. انسخه كامل من الرسالة.' });
   const [hasAccount, setHasAccount] = useState(false);
   const [values, setValues] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
@@ -41,7 +41,7 @@ function OneInvite({ token }) {
     (err) => setInvite({ state: err.response?.status === 410 ? 'over' : 'error', message: errorText(err) }),
   ), [token, enter]);
   // Looks again when someone signs in or out here, but not in the middle of accepting.
-  useEffect(() => { if (!loading && !busy) look(); }, [loading, who]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (token && !loading && !busy) look(); }, [loading, who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (work) => async (e) => {
     e?.preventDefault();
@@ -56,7 +56,8 @@ function OneInvite({ token }) {
         setValues((v) => ({ ...v, password: '' }));
         setError('هذا البريد له حساب من قبل. اكتب كلمة مروره عشان تدخل فيه.');
       } else if (answer?.status === 410) {
-        setInvite({ state: 'over', message: errorText(err) });
+        // Perhaps used a moment ago by this very person, and the answer got lost on the way. Looking again tells.
+        await look();
       } else {
         if (answer?.status === 401 && user) logout(); // the login on this phone has ended
         setError(errorText(err));
@@ -79,7 +80,7 @@ function OneInvite({ token }) {
       <>
         <Hero title={invite.tree || 'شجرة العائلة'} />
         <main className="mx-auto flex max-w-md flex-col items-center gap-4 px-5 pt-8 text-center">
-          <p className="text-lg">{isAdmin ? 'أنت مسؤول هذي الشجرة، والدعوة ما انستخدمت. أرسلها لصاحبها.' : invite.message}</p>
+          <p className="text-lg">{isAdmin ? `أنت مسؤول هذي الشجرة. ${invite.open ? 'الدعوة ما انستخدمت، فأرسلها لصاحبها.' : 'هذي الدعوة ما عادت تشتغل.'}` : invite.message}</p>
           {isAdmin && <Button className="w-full" onClick={() => enter(invite.slug)}>افتح الشجرة</Button>}
           {invite.state === 'used' && (user
             ? <p className="text-muted">إذا أنت اللي قبلتها، ادخل بالحساب اللي سوّيته وقتها. <button type="button" onClick={logout} className={QUIET}>خروج من {user.email}</button></p>
@@ -117,6 +118,7 @@ function OneInvite({ token }) {
                 onChange={set('password')}
                 autoComplete={hasAccount ? 'current-password' : 'new-password'}
                 minLength={hasAccount ? undefined : 8}
+                autoFocus={hasAccount}
                 dir="ltr"
                 required
               />

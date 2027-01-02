@@ -242,7 +242,8 @@ if (!url) {
     assert.equal((await join(token)).status, 401);
 
     // The admin trying the link keeps being an admin, and the invite is still good.
-    assert.equal((await look(token, f.user)).role, 'admin');
+    const own = await look(token, f.user);
+    assert.deepEqual([own.state, own.role, own.open], ['member', 'admin', true]);
     assert.equal((await join(token, f.user)).status, 200);
     assert.equal((await f.open()).role, 'admin');
 
@@ -304,5 +305,29 @@ if (!url) {
       assert.equal((await register(fresh, someone(body))).status, 400);
       assert.equal((await look(fresh)).state, 'open', 'a typing mistake costs nothing');
     }
+  });
+
+  test('an edit that was waiting when its editor was removed is refused', async () => {
+    const f = await withEditor();
+    const row = (await f.members()).members.find((m) => !m.you);
+    const lock = await pool.connect();
+    await lock.query('BEGIN');
+    await lock.query('SELECT 1 FROM family_trees WHERE id = $1 FOR UPDATE', [f.tree.id]);
+    const removal = call('DELETE', `${f.at}/members/${row.id}`, { user: f.user });
+    await new Promise((r) => setTimeout(r, 150)); // the removal is first in the queue
+    const edit = call('PUT', `${f.at}/persons/${f.first.id}`, { user: f.editor, body: { bio: 'x' } });
+    const undo = call('POST', `${f.at}/undo/${f.first.changeId}`, { user: f.editor });
+    await new Promise((r) => setTimeout(r, 150));
+    await lock.query('COMMIT');
+    lock.release();
+    assert.deepEqual([(await removal).status, (await edit).status, (await undo).status], [200, 403, 403]);
+  });
+
+  test('a name has to be one people can see', async () => {
+    const f = await family();
+    const { token } = await f.invite();
+    assert.equal((await register(token, someone({ name: '\u200f\u200b \u0000' }))).status, 400);
+    assert.equal((await call('POST', `${f.at}/invites`, { user: f.user, body: { label: '\u202e\u0000' } })).status, 400);
+    assert.equal((await register(token, someone({ name: 'نو\u0000رة\u202e' }))).user.name, 'نورة');
   });
 }

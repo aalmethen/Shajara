@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const pool = require('../db/pool');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { requireTreeAdmin, isUuid } = require('../middleware/treeAccess');
-const { sign, newAccount, firstError, hashPassword, emailTaken, createAccount, EMAIL_TAKEN } = require('../utils/accounts');
+const { sign, cleanLine, newAccount, firstError, hashPassword, emailTaken, createAccount, EMAIL_TAKEN } = require('../utils/accounts');
 const { UserError } = require('../utils/changes');
 const { createLimiter } = require('../utils/limiter');
 
@@ -12,7 +12,8 @@ const { createLimiter } = require('../utils/limiter');
  *  - it works once, for 7 days, and an admin can withdraw it before that
  *  - it stops working if the admin who made it is no longer an admin
  *  - the link can't be guessed, and only its fingerprint is stored, so it is shown once
- *  - it travels after the # of the address and then in a request's body, never where a log or a preview sees it
+ *  - it travels after the # of the address and then in a request's body, so our own logs and a chat's preview never see it.
+ *    Whoever carries the message does, as with any link
  */
 const DAYS = 7;
 const MAX_OPEN = 20;
@@ -38,7 +39,7 @@ forTree.use(requireAuth, requireTreeAdmin);
 forTree.post('/', async (req, res, next) => {
   try {
     const { treeId } = req.params;
-    const label = typeof req.body.label === 'string' ? req.body.label.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+    const label = cleanLine(req.body.label, 60);
     if (!label) throw new UserError('اكتب لمنو الدعوة');
     if ((await openInvites(treeId)).length >= MAX_OPEN) throw new UserError('عندك دعوات كثيرة ما انستخدمت. اسحب اللي ما تحتاجها أول');
     const token = crypto.randomBytes(16).toString('hex');
@@ -115,7 +116,7 @@ open.post('/look', optionalAuth, async (req, res, next) => {
         `SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2 AND role IN ('admin', 'editor')`,
         [req.user.id, invite.family_tree_id]
       );
-      if (mine) return res.json({ state: 'member', role: mine.role, slug: invite.slug, tree: invite.tree_name });
+      if (mine) return res.json({ state: 'member', role: mine.role, open: invite.is_open, slug: invite.slug, tree: invite.tree_name });
     }
     if (invite.is_open) return res.json({ state: 'open', tree: invite.tree_name, from: invite.maker_name });
     if (invite.used_at) return res.json({ state: 'used', message: USED, slug: invite.slug });
@@ -149,12 +150,13 @@ open.post('/register', newAccount, async (req, res, next) => {
     if (error) throw new UserError(error);
     if (accountTries.blocked(invite.id)) throw new UserError('محاولات كثيرة. جرّب بعد ساعة', 429);
     accountTries.miss(invite.id);
-    if (await emailTaken(pool, email)) return res.status(409).json({ error: EMAIL_TAKEN, hasAccount: true });
+    if (await emailTaken(pool, email)) return res.status(409).json({ error: EMAIL_TAKEN, hasAccount: true }); // before the slow part
 
     const hash = await hashPassword(password);
     const { user, slug } = await accept(token, (db) => createAccount(db, { name, email, hash, canStartTrees: false }));
     res.status(201).json({ user, token: sign(user), slug });
   } catch (err) {
+    if (err.hasAccount) return res.status(err.status).json({ error: err.message, hasAccount: true });
     next(err);
   }
 });
