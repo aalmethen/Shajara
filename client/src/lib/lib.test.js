@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildFamily } from './family.js';
 import { findKinship } from './kinship.js';
 import { searchPeople, normalize } from './arabic.js';
-import { familyLink, groupCode, keyIn, linkHash, nameIn, readTreeLink } from './share.js';
+import { familyLink, groupCode, inviteIn, inviteLink, keyIn, linkHash, nameIn, readTreeLink } from './share.js';
 import { connections, searchFamily } from './relations.js';
 import { drawPoster, packTree } from './poster.js';
 
@@ -250,4 +250,14 @@ test('a name in a link is only ever a short plain text', () => {
   assert.equal(nameIn(linkHash('ab', 'س'.repeat(500))).length, 60);
   assert.equal(nameIn(link([0xff, 0xfe, 0x80])), '');
   for (const broken of ['#k=ab&n=', '#k=ab&n=a', '#k=ab&n=%D8', '#n=c2Fk', '', null, undefined]) assert.equal(nameIn(broken), '');
+});
+
+test('an invite\'s link carries its secret after the #, and nothing else passes for one', () => {
+  globalThis.window ??= { location: { origin: 'https://example.com' } };
+  const token = '0123456789abcdef'.repeat(2);
+  const link = inviteLink(token);
+  assert.equal(new URL(link).pathname, '/invite');
+  assert.equal(new URL(link).search, '');
+  assert.equal(inviteIn(new URL(link).hash), token);
+  for (const odd of ['', undefined, '#t=', `#t=${token}a`, `#t=${token.slice(1)}`, `?t=${token}`, '#k=abc']) assert.equal(inviteIn(odd), '');
 });

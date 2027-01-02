@@ -1,10 +1,10 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
-const { requireTreeAdmin, isUuid } = require('../middleware/treeAccess');
+const { requireTreeEditor, isUuid } = require('../middleware/treeAccess');
 const { changeTree, UserError } = require('../utils/changes');
 
 const router = express.Router({ mergeParams: true });
-router.use(requireAuth, requireTreeAdmin);
+router.use(requireAuth, requireTreeEditor);
 
 const STATUSES = ['married', 'divorced', 'widowed'];
 

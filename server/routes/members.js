@@ -1,117 +1,57 @@
 const express = require('express');
-const { body, validationResult } = require('express-validator');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
-const { requireTreeAdmin } = require('../middleware/treeAccess');
+const { requireTreeAdmin, isUuid } = require('../middleware/treeAccess');
+const { UserError } = require('../utils/changes');
+const { openInvites } = require('./invites');
 
 const router = express.Router({ mergeParams: true });
+router.use(requireAuth, requireTreeAdmin);
 
-// POST /api/trees/:treeId/members — add member
-router.post('/', requireAuth, requireTreeAdmin, [
-  body('email').isEmail().withMessage('بريد إلكتروني غير صالح'),
-  body('role').optional().isIn(['admin', 'viewer']).withMessage('دور غير صالح'),
-], async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
-
+// Everyone with an account on this tree, and the invites nobody has used yet
+router.get('/', async (req, res, next) => {
   const { treeId } = req.params;
-  const { email, role } = req.body;
-
-  try {
-    // Find user by email
-    const { rows: users } = await pool.query(
-      'SELECT id FROM users WHERE lower(email) = lower($1)', [email]
-    );
-
-    if (users.length === 0) {
-      return res.status(404).json({ error: 'المستخدم غير موجود - يجب التسجيل أولاً' });
-    }
-
-    const userId = users[0].id;
-
-    const { rows } = await pool.query(
-      `INSERT INTO tree_members (user_id, family_tree_id, role)
-       VALUES ($1, $2, $3)
-       RETURNING *`,
-      [userId, treeId, role || 'viewer']
-    );
-
-    res.status(201).json({ member: rows[0] });
-  } catch (err) {
-    if (err.code === '23505') {
-      return res.status(400).json({ error: 'المستخدم عضو بالفعل في هذه الشجرة' });
-    }
-    console.error('Add member error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
-  }
-});
-
-// GET /api/trees/:treeId/members — list members
-router.get('/', requireAuth, requireTreeAdmin, async (req, res) => {
-  const { treeId } = req.params;
-
   try {
     const { rows } = await pool.query(
-      `SELECT tm.id, tm.role, tm.created_at, u.email, u.name as user_name
-       FROM tree_members tm
-       JOIN users u ON u.id = tm.user_id
+      `SELECT tm.id, tm.role, u.name, u.email, tm.user_id = $2 AS you,
+         (SELECT i.label FROM tree_invites i WHERE i.family_tree_id = tm.family_tree_id AND i.used_by = tm.user_id
+          ORDER BY i.used_at DESC LIMIT 1) AS invited_as
+       FROM tree_members tm JOIN users u ON u.id = tm.user_id
        WHERE tm.family_tree_id = $1
-       ORDER BY tm.created_at`,
-      [treeId]
+       ORDER BY tm.role = 'viewer', tm.role, tm.created_at`,
+      [treeId, req.user.id]
     );
-
-    res.json({ members: rows });
+    res.json({ members: rows, invites: await openInvites(treeId) });
   } catch (err) {
-    console.error('List members error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    next(err);
   }
 });
 
-// PUT /api/trees/:treeId/members/:id — change role
-router.put('/:id', requireAuth, requireTreeAdmin, async (req, res) => {
+// Nobody removes themselves, so a tree always keeps an admin.
+router.delete('/:id', async (req, res, next) => {
   const { treeId, id } = req.params;
-  const { role } = req.body;
-  if (!['admin', 'viewer'].includes(role)) return res.status(400).json({ error: 'دور غير صالح' });
-
+  let db;
   try {
-    const { rows } = await pool.query(
-      `UPDATE tree_members SET role = $1
-       WHERE id = $2 AND family_tree_id = $3
-       RETURNING *`,
-      [role, id, treeId]
+    db = await pool.connect();
+    await db.query('BEGIN');
+    // One at a time per tree: two admins removing each other must not both succeed.
+    await db.query('SELECT 1 FROM family_trees WHERE id = $1 FOR UPDATE', [treeId]);
+    const { rows: [me] } = await db.query(
+      `SELECT id FROM tree_members WHERE user_id = $1 AND family_tree_id = $2 AND role = 'admin'`, [req.user.id, treeId]
     );
-
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'العضو غير موجود' });
-    }
-
-    res.json({ member: rows[0] });
+    if (!me) throw new UserError('هذا لمسؤول الشجرة فقط', 403);
+    if (me.id === id) throw new UserError('ما تقدر تشيل نفسك');
+    const { rowCount } = isUuid(id)
+      ? await db.query('DELETE FROM tree_members WHERE id = $1 AND family_tree_id = $2', [id, treeId])
+      : { rowCount: 0 };
+    if (!rowCount) throw new UserError('هذا الشخص مو موجود في القائمة', 404);
+    await db.query('COMMIT');
+    res.json({ ok: true });
   } catch (err) {
-    console.error('Update member error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
-  }
-});
-
-// DELETE /api/trees/:treeId/members/:id — remove member
-router.delete('/:id', requireAuth, requireTreeAdmin, async (req, res) => {
-  const { treeId, id } = req.params;
-
-  try {
-    const { rows } = await pool.query(
-      'DELETE FROM tree_members WHERE id = $1 AND family_tree_id = $2 RETURNING *',
-      [id, treeId]
-    );
-
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'العضو غير موجود' });
-    }
-
-    res.json({ message: 'تم إزالة العضو بنجاح' });
-  } catch (err) {
-    console.error('Delete member error:', err);
-    res.status(500).json({ error: 'خطأ في الخادم' });
+    await db?.query('ROLLBACK');
+    next(err);
+  } finally {
+    db?.release();
   }
 });
 

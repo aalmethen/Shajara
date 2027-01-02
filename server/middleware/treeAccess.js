@@ -31,34 +31,39 @@ function hasFamilyPass(req, tree) {
   }
 }
 
-/** 'admin' | 'family' | 'guest' (sees a reduced tree) | null (sees nothing) */
+/** 'admin' | 'editor' | 'family' | 'guest' (sees a reduced tree) | null (sees nothing) */
 async function treeRole(req, tree) {
   if (req.user) {
     const { rows } = await pool.query(
       'SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2',
       [req.user.id, tree.id]
     );
-    if (rows[0]) return rows[0].role === 'admin' ? 'admin' : 'family';
+    if (rows[0]) return ['admin', 'editor'].includes(rows[0].role) ? rows[0].role : 'family';
   }
   if (hasFamilyPass(req, tree)) return 'family';
   return tree.visibility === 'link' ? 'guest' : null;
 }
 
-/** For routes under /api/trees/:treeId that only this family's admins may use. */
-async function requireTreeAdmin(req, res, next) {
+/** For routes under /api/trees/:treeId that only some of this family's accounts may use. */
+const requireRole = (roles, error) => async function checkRole(req, res, next) {
   const { treeId } = req.params;
   try {
     const { rows } = isUuid(treeId)
       ? await pool.query(
-        `SELECT 1 FROM tree_members WHERE user_id = $1 AND family_tree_id = $2 AND role = 'admin'`,
-        [req.user.id, treeId]
+        `SELECT 1 FROM tree_members WHERE user_id = $1 AND family_tree_id = $2 AND role::text = ANY($3)`,
+        [req.user.id, treeId, roles]
       )
       : { rows: [] };
-    if (!rows[0]) return res.status(403).json({ error: 'التعديل لمسؤول الشجرة فقط' });
+    if (!rows[0]) return res.status(403).json({ error });
     next();
   } catch (err) {
     next(err);
   }
-}
+};
 
-module.exports = { requireTreeAdmin, treeRole, signFamilyPass, familyKey, isFamilyKey, isUuid };
+/** Who opens and edits the tree, its name and story, and whole files. */
+const requireTreeAdmin = requireRole(['admin'], 'هذا لمسؤول الشجرة فقط');
+/** People and marriages. */
+const requireTreeEditor = requireRole(['admin', 'editor'], 'التعديل لمسؤول الشجرة واللي يدعوهم فقط');
+
+module.exports = { requireTreeAdmin, requireTreeEditor, treeRole, signFamilyPass, familyKey, isFamilyKey, isUuid };

@@ -6,8 +6,9 @@ code once, picks their name, and sees how anyone in the tree is related to them.
 ## How it works for a family
 
 - **Each family is separate.** A person, their parents and their spouses always belong to one tree. The database refuses a link between two trees.
-- **A tree is closed by default.** It opens with an 8-digit family code, with no account needed. The tree's admin can change the code, which ends everyone's old access except the admins'.
+- **A tree is closed by default.** It opens with an 8-digit family code, with no account needed. The tree's admin can change the code, which ends everyone's old access except the admins' and editors'.
 - **The admin can open the link to anyone.** Outsiders then see people who have died (name and years) and living men (name only). Living women, children, and anyone living whose age isn't clear show as «بنت أحمد» or «ولد أحمد». The server removes the details, so they never reach an outsider's phone.
+- **An admin can invite someone to edit.** The link, made in **مشاركة الشجرة**, works once, for 7 days, and can be withdrawn. The person chooses their own password, then adds, edits and deletes people and marriages in that tree only. They can't see or change the family's code, open the tree to others, invite anyone, or import and export files. The same page lists who can edit, and removes them.
 - **Every change can be undone** right after it's made. Deleting someone hides them and keeps the record.
 
 ## Run it on your computer
@@ -71,12 +72,23 @@ SELECT count(*) FROM persons c JOIN persons p ON p.id IN (c.father_id, c.mother_
 
 To go back before step 7, restore the real database from the copy made in step 4. The site on `main` hasn't changed yet.
 
+## Putting the invites live (migration 012)
+
+The new server needs the new database, and the new site needs the new server, so keep this order.
+
+1. Run `server/db/go-live/invites.sql` on a Neon copy, with the copy's branch ID filled in, and check that it says `DONE`. Then run it on the real database with that branch's ID. It only adds, and the server that's live now keeps working with it.
+2. Bring `first-release` up to this version and press **Manual Deploy** in Render. Wait for `/api/health`.
+3. Merge to `main`. Vercel deploys by itself.
+
+To go back: redeploy the previous version in Vercel, then in Render. The database can stay as it is, and editors can then only look. `invites-undo.sql` removes the addition too.
+
 ## Where things are
 
 | Path | What's there |
 | --- | --- |
 | `server/utils/privacy.js` | What an outsider may see |
 | `server/middleware/treeAccess.js` | Who can open and edit a tree |
+| `server/routes/invites.js` | Inviting someone to edit, and what an invite can do |
 | `server/utils/changes.js` | Every edit, and undoing it |
 | `client/src/lib/kinship.js` | «ولد عمك», and how it's worked out |
 | `client/src/lib/arabic.js` | Name search |

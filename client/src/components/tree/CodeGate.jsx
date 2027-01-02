@@ -46,7 +46,7 @@ export default function CodeGate({ slug, name, text, oldLink, onOpen }) {
         <Button type="submit" disabled={busy || !code.trim()} className="w-full">{busy ? 'لحظة…' : 'افتح الشجرة'}</Button>
       </form>
       <p className="mt-6 text-center">
-        <Link to={`/login?next=${encodeURIComponent(pathname)}`} className="inline-block p-2 font-bold text-door underline">أنا مسؤول الشجرة</Link>
+        <Link to={`/login?next=${encodeURIComponent(pathname)}`} className="inline-block p-2 font-bold text-door underline">عندي حساب</Link>
       </p>
     </main>
     </>

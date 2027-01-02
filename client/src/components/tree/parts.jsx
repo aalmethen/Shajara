@@ -1,4 +1,6 @@
 /* Small pieces the tree's screens share. */
+import { useState } from 'react';
+import Button from '../ui/Button';
 
 /** A name on an arched tile, like the top of the door. */
 const TILE = 'min-h-15 w-full min-w-0 rounded-[24px_24px_8px_8px] px-3 py-2 text-center transition-colors hover:bg-peach';
@@ -31,3 +33,16 @@ export function Section({ title, children }) {
 
 /** Room under a page so its last line clears the tabs. */
 export const PAGE = 'mx-auto max-w-2xl px-4 pb-[calc(var(--tabs)+2rem)]';
+
+export function CopyButton({ text, look = 'plain', className, children }) {
+  const [state, setState] = useState('');
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setState('done'); setTimeout(() => setState(''), 2000); } catch { setState('refused'); }
+  };
+  return (
+    <>
+      <Button look={look} className={className} onClick={copy}>{state === 'done' ? 'انتسخ' : children}</Button>
+      {state === 'refused' && <p role="status" className="my-2 text-sm">ما قدرنا ننسخه. انسخه بيدك: <span dir="ltr" className="inline-block rounded-lg bg-peach px-2 break-all select-all">{text}</span></p>}
+    </>
+  );
+}

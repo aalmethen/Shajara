@@ -21,6 +21,7 @@ test('one address runs the site and the API', { skip: !built && 'build the clien
     assert.match(html, /<div id="root">/);
     assert.equal(res.headers.get('cache-control'), 'private, no-store');
   }
+  assert.match(await (await get('/invite')).text(), /دعوة لتعديل شجرة العائلة/);
   const script = (await (await get('/')).text()).match(/\/assets\/[^"]+\.js/)[0];
   assert.match((await get(script)).headers.get('cache-control'), /immutable/);
   assert.equal((await get('/assets/gone.js')).status, 404);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { keyIn, linkHash, nameIn, readTreeLink } from '../lib/share';
+import { inviteIn, keyIn, linkHash, nameIn, readTreeLink } from '../lib/share';
 import Button from '../components/ui/Button';
 import Field, { Notice } from '../components/ui/Field';
 import Page from '../components/ui/Page';
@@ -14,6 +14,8 @@ export default function Home() {
 
   const open = (e) => {
     e.preventDefault();
+    const invite = inviteIn(link);
+    if (invite) { navigate(`/invite#t=${invite}`); return; }
     const slug = readTreeLink(link);
     const key = keyIn(link);
     if (slug) navigate(`/tree/${encodeURIComponent(slug)}${key && linkHash(key, nameIn(link))}`);
@@ -30,7 +32,7 @@ export default function Home() {
         <Button type="submit" className="w-full">افتح الشجرة</Button>
       </form>
       <p className="mt-8 text-center">
-        <Link to={user ? '/dashboard' : '/login'} className="inline-block p-2 font-bold text-door underline">{user ? 'شجراتي' : 'دخول مسؤول الشجرة'}</Link>
+        <Link to={user ? '/dashboard' : '/login'} className="inline-block p-2 font-bold text-door underline">{user ? 'شجراتي' : 'دخول للي عندهم حساب'}</Link>
       </p>
     </Page>
   );

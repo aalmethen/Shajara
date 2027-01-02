@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Loading } from './components/ui/Status';
 import Dashboard from './pages/Dashboard';
 import Home from './pages/Home';
+import Invite from './pages/Invite';
 import Login from './pages/Login';
 import TreePage from './pages/TreePage';
 
@@ -24,6 +25,7 @@ export default function App() {
           <Route path="/register" element={<Login key="up" signUp />} />
           <Route path="/dashboard" element={<NeedsLogin><Dashboard /></NeedsLogin>} />
           <Route path="/tree/:slug" element={<TreePage />} />
+          <Route path="/invite" element={<Invite />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>

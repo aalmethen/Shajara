@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { treesAPI, errorText } from '../api/client';
 import { findKinship } from '../lib/kinship';
 import { useMe, useTree } from '../hooks/useTree';
@@ -33,7 +33,12 @@ function OneTree({ slug }) {
   const [meId, setMe] = useMe(slug);
   const [params, setParams] = useSearchParams(); // in the address, so the phone's back button works
   const [sheet, setSheet] = useState(null);
-  const [toast, setToast] = useState(null);
+  // Someone an invite has just let in is told what they can do now.
+  const { state: arrived, pathname } = useLocation();
+  const navigate = useNavigate();
+  const [toast, setToast] = useState(() => (arrived?.invited ? { text: 'تقدر تعدّل الحين. افتح أي شخص واضغط «تعديل»' } : null));
+  // Said once: a page that reloads later doesn't say it again.
+  useEffect(() => { if (arrived?.invited) navigate(pathname, { replace: true }); }, [arrived, pathname, navigate]);
 
   const { status, tree, family, role, preview } = state;
   // A name that only came from a link is not put on the browser's tab.
@@ -42,7 +47,7 @@ function OneTree({ slug }) {
 
   const at = params.get('p');
   // A first visit starts on the family's own page; after that the tree opens on you.
-  const settled = at || family?.get(meId) || (role === 'admin' && family?.persons.length < 5);
+  const settled = at || family?.get(meId) || ((role === 'admin' || role === 'editor') && family?.persons.length < 5);
   let view = params.get('v') || (settled ? 'person' : 'home');
   // The question is only for someone who hasn't answered it, and never for the admin looking as a guest.
   if (view === 'me' && family) view = preview ? 'home' : family.get(meId) ? 'person' : 'me';
@@ -70,6 +75,7 @@ function OneTree({ slug }) {
   }
 
   const isAdmin = role === 'admin';
+  const canEdit = isAdmin || role === 'editor'; // people and marriages
   const me = preview ? null : family.get(meId);
   const root = family.get(family.rootId);
   const person = family.get(at) || me || root;
@@ -138,11 +144,11 @@ function OneTree({ slug }) {
       <>
         <Hero title={tree.name} />
         <main className="mx-auto flex max-w-md flex-col items-center gap-4 px-5 pt-8 text-center">
-          {isAdmin ? (
+          {canEdit ? (
             <>
               <p className="text-lg text-muted">ابدأ بأكبر جد تعرفه، وبعدها ضيف عياله واحد واحد.</p>
               <Button className="w-full" onClick={() => setSheet({ type: 'add' })}>+ أول شخص</Button>
-              <Button look="plain" onClick={() => setSheet({ type: 'import' })}>عندي القائمة في ملف</Button>
+              {isAdmin && <Button look="plain" onClick={() => setSheet({ type: 'import' })}>عندي القائمة في ملف</Button>}
             </>
           ) : <p className="text-lg text-muted">الشجرة فاضية للحين. كلّم مسؤول الشجرة.</p>}
         </main>
@@ -155,14 +161,16 @@ function OneTree({ slug }) {
     return <CodeGate slug={slug} name={tree.name} text="اكتب الرمز وشوف الشجرة كاملة" onOpen={async () => { await load(); go({}); }} />;
   }
 
-  const unlinked = isAdmin ? family.unlinkedFrom(root.id) : [];
-  // What everyone needs is in the tabs; this is only what the admin adds.
-  const menu = isAdmin && !preview ? [
-    { label: 'إضافة من ملف', onClick: () => setSheet({ type: 'import' }) },
-    { label: 'نسخة احتياطية', onClick: () => backup('json') },
-    { label: 'قائمة لإكسل', onClick: () => backup('csv') },
-    { label: 'شجراتي', to: '/dashboard' },
-  ] : [];
+  const unlinked = canEdit ? family.unlinkedFrom(root.id) : [];
+  // What everyone needs is in the tabs; this is only for those with an account.
+  const menu = preview ? [] : [
+    ...(isAdmin ? [
+      { label: 'إضافة من ملف', onClick: () => setSheet({ type: 'import' }) },
+      { label: 'نسخة احتياطية', onClick: () => backup('json') },
+      { label: 'قائمة لإكسل', onClick: () => backup('csv') },
+    ] : []),
+    ...(canEdit ? [{ label: 'شجراتي', to: '/dashboard' }] : []),
+  ];
   const tabs = [
     { id: 'home', label: 'العائلة', onClick: () => go({ v: 'home' }) },
     // The admin looking at the guest's view is not one of the people in it.
@@ -266,7 +274,7 @@ function OneTree({ slug }) {
             family={family}
             person={person}
             me={me}
-            canEdit={isAdmin && !preview}
+            canEdit={canEdit && !preview}
             onOpen={openPerson}
             onAdd={(relation, partner) => setSheet({ type: 'add', relation, of: person, partner })}
             onEdit={() => setSheet({ type: 'edit' })}
