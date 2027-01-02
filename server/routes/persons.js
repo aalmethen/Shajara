@@ -1,11 +1,11 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
-const { requireTreeAdmin, isUuid } = require('../middleware/treeAccess');
+const { requireTreeEditor, isUuid } = require('../middleware/treeAccess');
 const { changeTree, undoChange, isBelow, UserError } = require('../utils/changes');
 const { toLatinDigits } = require('../utils/digits');
 
 const router = express.Router({ mergeParams: true });
-router.use(requireAuth, requireTreeAdmin);
+router.use(requireAuth, requireTreeEditor);
 
 const text = (value, max) => String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, max) || null;
 
@@ -149,7 +149,7 @@ router.delete('/:id', async (req, res, next) => {
 });
 
 module.exports = router;
-module.exports.undo = [requireAuth, requireTreeAdmin, async (req, res, next) => {
+module.exports.undo = [requireAuth, requireTreeEditor, async (req, res, next) => {
   try {
     if (!isUuid(req.params.changeId)) throw new UserError('ما لقينا هذا التعديل', 404);
     await undoChange(req.params.treeId, req.params.changeId);

@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const { port, clientOrigins } = require('./config');
 
+const invites = require('./routes/invites');
 const persons = require('./routes/persons');
 
 const app = express();
@@ -31,6 +32,8 @@ app.use('/api/trees', require('./routes/trees'));
 app.use('/api/trees/:treeId/persons', persons);
 app.use('/api/trees/:treeId/spouses', require('./routes/spouses'));
 app.use('/api/trees/:treeId/members', require('./routes/members'));
+app.use('/api/trees/:treeId/invites', invites.forTree);
+app.use('/api/invites', invites.open);
 app.use('/api/trees/:treeId/export', require('./routes/export'));
 app.use('/api/trees/:treeId/import', require('./routes/import'));
 app.post('/api/trees/:treeId/undo/:changeId', persons.undo);

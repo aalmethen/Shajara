@@ -1,30 +1,24 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const jwt = require('jsonwebtoken');
-const { body, validationResult } = require('express-validator');
+const { body } = require('express-validator');
 const pool = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
-const { jwtSecret, signupCode, isPublished } = require('../config');
+const { signupCode, isPublished } = require('../config');
+const { sign, newAccount, firstError, hashPassword, createAccount } = require('../utils/accounts');
 const { createLimiter } = require('../utils/limiter');
 
 const router = express.Router();
 const loginTries = createLimiter({ max: 10, windowMs: 15 * 60 * 1000 });
 const signupTries = createLimiter({ max: 30, windowMs: 60 * 60 * 1000 });
 
-const sign = (user) => jwt.sign({ userId: user.id, email: user.email }, jwtSecret, { expiresIn: '7d' });
-const firstError = (req) => validationResult(req).array()[0]?.msg;
 const same = (a, b) => {
   const [x, y] = [a, b].map((v) => crypto.createHash('sha256').update(typeof v === 'string' ? v : '').digest());
   return crypto.timingSafeEqual(x, y);
 };
 
-// For someone starting a family's tree. Relatives never need an account.
-router.post('/register', [
-  body('name').isString().bail().trim().notEmpty().withMessage('اكتب اسمك'),
-  body('email').isString().bail().trim().isEmail().withMessage('البريد الإلكتروني غير صحيح'),
-  body('password').isString().bail().isLength({ min: 8 }).withMessage('كلمة المرور لازم تكون ٨ أحرف أو أكثر'),
-], async (req, res, next) => {
+// For someone starting a family's tree. Relatives never need an account, and an editor's comes with their invite.
+router.post('/register', newAccount, async (req, res, next) => {
   if (!signupCode) return res.status(403).json({ error: 'التسجيل مقفل حالياً' });
   if (signupTries.blocked('signup')) return res.status(429).json({ error: 'محاولات كثيرة. جرّب بعد ساعة' });
   if (!same(req.body.signup_code || '', signupCode)) {
@@ -35,16 +29,9 @@ router.post('/register', [
   if (error) return res.status(400).json({ error });
 
   const { email, password, name } = req.body;
-  if (isPublished(password)) return res.status(400).json({ error: 'اختر كلمة مرور ثانية' });
   try {
-    const hash = await bcrypt.hash(password, 12);
-    const { rows: [user] } = await pool.query(
-      `INSERT INTO users (email, password_hash, name)
-       SELECT lower($1), $2, $3 WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1))
-       ON CONFLICT (email) DO NOTHING RETURNING id, email, name`,
-      [email, hash, name]
-    );
-    if (!user) return res.status(400).json({ error: 'هذا البريد مسجّل من قبل' });
+    const hash = await hashPassword(password);
+    const user = await createAccount(pool, { name, email, hash, canStartTrees: true });
     res.status(201).json({ user, token: sign(user) });
   } catch (err) {
     next(err);

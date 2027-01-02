@@ -31,6 +31,10 @@ export function nameIn(text) {
   }
 }
 
+/** An invite's secret also stays after the #, so only the page that opens it reads it. */
+export const inviteLink = (token) => `${window.location.origin}/invite#t=${token}`;
+export const inviteIn = (text) => String(text || '').match(/#t=([0-9a-f]{32})(?![0-9a-f])/)?.[1] || '';
+
 export const whatsAppUrl = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 export const groupCode = (code) => String(code || '').replace(/(\d{4})(?=\d)/g, '$1 ');

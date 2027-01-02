@@ -7,6 +7,7 @@ const { getTreeData } = require('../utils/treeData');
 const { redactForGuest } = require('../utils/privacy');
 const { createLimiter } = require('../utils/limiter');
 const { toLatinDigits } = require('../utils/digits');
+const { UserError } = require('../utils/changes');
 
 const router = express.Router();
 
@@ -27,6 +28,8 @@ router.post('/', requireAuth, async (req, res, next) => {
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
+    const { rows: [me] } = await db.query('SELECT can_start_trees FROM users WHERE id = $1', [req.user.id]);
+    if (!me?.can_start_trees) throw new UserError('حسابك لتعديل الشجرة اللي اندعيت لها بس', 403);
     const { rows: [tree] } = await db.query(
       `INSERT INTO family_trees (name, slug, created_by, family_code, traversal_mode, depth_limit)
        VALUES ($1, $2, $3, $4, 'descendants', 20) RETURNING id, name, slug`,
@@ -55,7 +58,8 @@ router.get('/', requireAuth, async (req, res, next) => {
        ORDER BY ft.updated_at DESC`,
       [req.user.id]
     );
-    res.json({ trees: rows });
+    const { rows: [me] } = await pool.query('SELECT can_start_trees FROM users WHERE id = $1', [req.user.id]);
+    res.json({ trees: rows, canStart: !!me?.can_start_trees });
   } catch (err) {
     next(err);
   }
@@ -139,7 +143,7 @@ router.put('/:treeId', requireAuth, requireTreeAdmin, async (req, res, next) => 
   }
 });
 
-// A new code: everyone but the admins has to enter it again
+// A new code: everyone without an account that edits the tree has to enter it again
 router.post('/:treeId/new-code', requireAuth, requireTreeAdmin, async (req, res, next) => {
   try {
     const { rows: [tree] } = await pool.query(

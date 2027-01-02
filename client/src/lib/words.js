@@ -16,6 +16,9 @@ export function count(n, one, two, few, many = one) {
 export const peopleCount = (n) => count(n, 'شخص واحد', 'شخصين', 'أشخاص', 'شخص');
 export const generationCount = (n) => count(n, 'جيل واحد', 'جيلين', 'أجيال', 'جيل');
 
+/** What an account may do in a tree. */
+export const roleName = (role) => ({ admin: 'مسؤول', editor: 'يعدّل' }[role] || 'يشوف بس');
+
 /** "له ولدين وبنت" */
 export function kidsText(person, kids) {
   const sons = kids.filter((k) => k.gender === 'male').length;

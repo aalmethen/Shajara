@@ -20,7 +20,7 @@ api.interceptors.request.use((config) => {
 // The login ended: go and log in, then come back to the same page.
 api.interceptors.response.use(undefined, (error) => {
   const asked = error.config?.url || '';
-  if (error.response?.status === 401 && !asked.startsWith('/auth/')) {
+  if (error.response?.status === 401 && !/^\/(auth|invites)\//.test(asked)) { // an invite's page has its own login
     session.clear();
     const here = window.location.pathname + window.location.search;
     window.location.assign(`/login?next=${encodeURIComponent(here)}`);
@@ -58,6 +58,21 @@ export const treesAPI = {
   undo: (id, changeId) => data(api.post(`/trees/${id}/undo/${changeId}`)),
   export: (id, format) => data(api.get(`/trees/${id}/export`, { params: { format }, responseType: 'blob' })),
   import: (id, body) => data(api.post(`/trees/${id}/import`, body)),
+};
+
+/** Who has an account on a tree, and the invites nobody has used yet. */
+export const membersAPI = {
+  list: (treeId) => data(api.get(`/trees/${treeId}/members`)),
+  remove: (treeId, id) => data(api.delete(`/trees/${treeId}/members/${id}`)),
+  invite: (treeId, label) => data(api.post(`/trees/${treeId}/invites`, { label })),
+  withdraw: (treeId, id) => data(api.delete(`/trees/${treeId}/invites/${id}`)),
+};
+
+/** For whoever holds an invite's link. */
+export const inviteAPI = {
+  look: (token) => data(api.post('/invites/look', { token })),
+  join: (token) => data(api.post('/invites/join', { token })),
+  register: (body) => data(api.post('/invites/register', body)),
 };
 
 export const personsAPI = {

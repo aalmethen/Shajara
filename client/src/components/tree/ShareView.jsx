@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { treesAPI, errorText } from '../../api/client';
 import { familyLink, groupCode, treeLink, whatsAppUrl } from '../../lib/share';
 import Button from '../ui/Button';
+import Editors from './Editors';
 import { Notice } from '../ui/Field';
-import { PAGE, PageTitle, Section } from './parts';
+import { CopyButton, PAGE, PageTitle, Section } from './parts';
 
 const OUTSIDERS = [
   ['المتوفون', 'الاسم وسنة الميلاد والوفاة', true],
@@ -13,19 +14,6 @@ const OUTSIDERS = [
   ['اللي ما نعرف عمره وما له زوجة ولا عيال', 'لا اسم ولا تاريخ', false],
   ['قصة العائلة', 'تبقى للعائلة', false],
 ];
-
-function CopyButton({ text, look = 'plain', className, children }) {
-  const [state, setState] = useState('');
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setState('done'); setTimeout(() => setState(''), 2000); } catch { setState('refused'); }
-  };
-  return (
-    <>
-      <Button look={look} className={className} onClick={copy}>{state === 'done' ? 'انتسخ' : children}</Button>
-      {state === 'refused' && <p role="status" className="my-2 text-sm">ما قدرنا ننسخه. انسخه بيدك: <span dir="ltr" className="inline-block rounded-lg bg-peach px-2 break-all select-all">{text}</span></p>}
-    </>
-  );
-}
 
 const SendButton = ({ tree, url, ...props }) => (
   <Button as="a" href={whatsAppUrl(`*${tree.name}*\n${url}\nافتح الرابط واختر اسمك.`)} target="_blank" rel="noopener noreferrer" {...props} />
@@ -102,7 +90,7 @@ export default function ShareView({ tree, role, onChanged, onPreview, ...given }
         <p className="text-sm text-muted">للي يبي يكتبه بيده بدل الرابط.</p>
         {confirmCode ? (
           <div className="mt-3 border-t border-hair pt-3 pb-1">
-            <p>الرابط والرمز القديمين يوقفون على طول، وكل العائلة ما عدا المسؤولين تحتاج الرابط الجديد. نغيّرهم؟</p>
+            <p>الرابط والرمز القديمين يوقفون على طول، وكل العائلة تحتاج الرابط الجديد، ما عدا اللي لهم حساب تحت. نغيّرهم؟</p>
             <div className="mt-2 flex gap-2">
               <Button disabled={busy} onClick={() => run(async () => { setChanged(await treesAPI.newCode(tree.id)); setConfirmCode(false); })}>غيّرهم</Button>
               <Button look="plain" onClick={() => setConfirmCode(false)}>خلهم</Button>
@@ -112,6 +100,8 @@ export default function ShareView({ tree, role, onChanged, onPreview, ...given }
           <Button look="plain" onClick={() => setConfirmCode(true)} className="-ms-4 text-start">وصل الرابط أو الرمز لأحد من برة؟ غيّرهم</Button>
         )}
       </section>
+
+      <Editors tree={tree} />
 
       <Section title="منو يقدر يفتح الشجرة؟">
         <div role="radiogroup" aria-label="منو يقدر يفتح الشجرة؟" className="space-y-2">

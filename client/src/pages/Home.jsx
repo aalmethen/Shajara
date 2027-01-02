@@ -30,7 +30,7 @@ export default function Home() {
         <Button type="submit" className="w-full">افتح الشجرة</Button>
       </form>
       <p className="mt-8 text-center">
-        <Link to={user ? '/dashboard' : '/login'} className="inline-block p-2 font-bold text-door underline">{user ? 'شجراتي' : 'دخول مسؤول الشجرة'}</Link>
+        <Link to={user ? '/dashboard' : '/login'} className="inline-block p-2 font-bold text-door underline">{user ? 'شجراتي' : 'دخول للي عندهم حساب'}</Link>
       </p>
     </Page>
   );
