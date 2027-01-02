@@ -61,9 +61,15 @@ const requireRole = (roles, error) => async function checkRole(req, res, next) {
   }
 };
 
+/**
+ * For use inside SQL, where `m` is a tree_members row. A main admin didn't come by an invite: whoever started the tree,
+ * and the admins from before invites. Only they make admins and remove them, so an invited admin can't push them out.
+ */
+const IS_MAIN = `(m.role = 'admin' AND NOT m.invited)`;
+
 /** Who opens and edits the tree, its name and story, and whole files. */
 const requireTreeAdmin = requireRole(['admin'], 'هذا لمسؤول الشجرة فقط');
 /** People and marriages. */
 const requireTreeEditor = requireRole(['admin', 'editor'], 'التعديل لمسؤول الشجرة واللي يدعوهم فقط');
 
-module.exports = { requireTreeAdmin, requireTreeEditor, treeRole, signFamilyPass, familyKey, isFamilyKey, isUuid };
+module.exports = { IS_MAIN, requireTreeAdmin, requireTreeEditor, treeRole, signFamilyPass, familyKey, isFamilyKey, isUuid };

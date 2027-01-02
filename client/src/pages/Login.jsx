@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { errorText } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import Button from '../components/ui/Button';
-import Field, { Notice } from '../components/ui/Field';
+import Field, { LoginField, Notice } from '../components/ui/Field';
 import Page from '../components/ui/Page';
 
 /** Login, and with `signUp` the form for someone starting a family's tree. */
@@ -26,7 +26,7 @@ export default function Login({ signUp = false }) {
     setBusy(true);
     setError('');
     try {
-      await (signUp ? register(values) : login({ email: values.email, password: values.password }));
+      await (signUp ? register(values) : login({ login: values.email, password: values.password }));
       navigate(next, { replace: true });
     } catch (err) {
       setError(errorText(err));
@@ -41,7 +41,9 @@ export default function Login({ signUp = false }) {
         <Notice>{error}</Notice>
         {signUp && <Field label="رمز التسجيل" value={values.signup_code} onChange={set('signup_code')} autoComplete="off" dir="ltr" required />}
         {signUp && <Field label="اسمك" value={values.name} onChange={set('name')} autoComplete="name" required />}
-        <Field label="البريد الإلكتروني" type="email" value={values.email} onChange={set('email')} autoComplete="email" dir="ltr" required />
+        {signUp
+          ? <Field label="البريد الإلكتروني" type="email" value={values.email} onChange={set('email')} autoComplete="email" dir="ltr" required />
+          : <LoginField label="اسم المستخدم أو البريد" value={values.email} onChange={set('email')} />}
         <Field
           label="كلمة المرور"
           type="password"

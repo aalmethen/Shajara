@@ -16,8 +16,10 @@ export function count(n, one, two, few, many = one) {
 export const peopleCount = (n) => count(n, 'شخص واحد', 'شخصين', 'أشخاص', 'شخص');
 export const generationCount = (n) => count(n, 'جيل واحد', 'جيلين', 'أجيال', 'جيل');
 
-/** What an account may do in a tree. */
-export const roleName = (role) => ({ admin: 'مسؤول', editor: 'يعدّل' }[role] || 'يشوف بس');
+/** What an account may do in a tree. A main admin is one nobody invited: only they add and remove admins. */
+export const roleName = (role, main) => ({ admin: main ? 'المسؤول الرئيسي' : 'مسؤول', editor: 'يعدّل' }[role] || 'يشوف بس');
+/** What someone signs in with. */
+export const loginOf = (account) => account.username || account.email;
 
 /** "له ولدين وبنت" */
 export function kidsText(person, kids) {

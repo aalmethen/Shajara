@@ -5,7 +5,8 @@
       "first-release": false,
       "easier-to-share": false,
       "the-door": false,
-      "invite-editor": false
+      "invite-editor": false,
+      "owner-invite": false
     }
   },
   "rewrites": [

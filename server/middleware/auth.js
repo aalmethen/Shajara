@@ -5,8 +5,8 @@ function readUser(req) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return null;
   try {
-    const { userId, email } = jwt.verify(header.slice(7), jwtSecret);
-    return userId ? { id: userId, email } : null; // a family pass has no userId
+    const { userId } = jwt.verify(header.slice(7), jwtSecret);
+    return userId ? { id: userId } : null; // a family pass has no userId
   } catch {
     return null;
   }

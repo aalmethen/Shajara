@@ -41,7 +41,7 @@ if (!url) {
     const at = `/trees/${tree.id}`;
     return {
       user, tree, first, at,
-      invite: (by = user) => call('POST', `${at}/invites`, { user: by, body: { label: 'أبو محمد' } }),
+      invite: (by = user, role) => call('POST', `${at}/invites`, { user: by, body: { label: 'أبو محمد', role } }),
       members: (by = user) => call('GET', `${at}/members`, { user: by }),
       open: (opts = { user }) => call('GET', `/trees/${tree.slug}`, opts),
     };
@@ -58,6 +58,17 @@ if (!url) {
     assert.equal(r.status, 201, r.error);
     return { ...f, inviteToken: token, editor: r.token, who, slug: r.slug };
   };
+
+  /** A tree, its main admin, and someone invited to run it with a username. */
+  const withOwner = async () => {
+    const f = await family();
+    const { token } = await f.invite(f.user, 'admin');
+    const login = `Salem.${Date.now().toString(36)}${n++}`;
+    const r = await call('POST', '/invites/register', { body: { token, name: 'سالم', login, password: 'test-password' } });
+    assert.equal(r.status, 201, r.error);
+    return { ...f, owner: r.token, login, ownerToken: token };
+  };
+  const signIn = (login, password = 'test-password') => call('POST', '/auth/login', { body: { login, password } });
 
   test.before(async () => {
     server = app.listen(0);
@@ -226,7 +237,7 @@ if (!url) {
     assert.ok(!listed.includes(token) && !listed.includes(row.token_hash));
     assert.equal((await register(row.token_hash)).status, 410, 'what is stored opens nothing');
     const shown = await look(token);
-    assert.deepEqual(Object.keys(shown).sort(), ['from', 'state', 'status', 'tree'], 'the page learns the name of the tree and who invites');
+    assert.deepEqual(Object.keys(shown).sort(), ['from', 'role', 'state', 'status', 'tree'], 'the page learns the name of the tree, who invites, and to what');
   });
 
   test('someone with an account joins by signing in, and nobody loses what they had', async () => {
@@ -275,7 +286,7 @@ if (!url) {
       const f = await family();
       const second = await signUp();
       await join((await f.invite()).token, second);
-      await pool.query(`UPDATE tree_members SET role = 'admin' WHERE family_tree_id = $1`, [f.tree.id]);
+      await pool.query(`UPDATE tree_members SET role = 'admin', invited = false WHERE family_tree_id = $1`, [f.tree.id]);
       const { members } = await f.members();
       const mine = members.find((m) => m.you).id, theirs = members.find((m) => !m.you).id;
       const [x, y] = await Promise.all([
@@ -329,5 +340,150 @@ if (!url) {
     assert.equal((await register(token, someone({ name: '\u200f\u200b \u0000' }))).status, 400);
     assert.equal((await call('POST', `${f.at}/invites`, { user: f.user, body: { label: '\u202e\u0000' } })).status, 400);
     assert.equal((await register(token, someone({ name: 'نو\u0000رة\u202e' }))).user.name, 'نورة');
+  });
+
+  test('a username signs in without an email, in any case, and an email still works', async () => {
+    const f = await withOwner();
+    for (const way of [f.login, f.login.toUpperCase(), ` ${f.login.toLowerCase()} `]) assert.equal((await signIn(way)).status, 200, way);
+    const me = await call('GET', '/auth/me', { user: f.owner });
+    assert.deepEqual([me.user.username, me.user.email, me.user.password_hash], [f.login, null, undefined]);
+    assert.equal((await signIn(f.login, 'another-password')).status, 401);
+
+    const who = someone();
+    await signUp(who);
+    assert.equal((await signIn(who.email.toUpperCase())).status, 200);
+    assert.equal((await call('POST', '/auth/login', { body: { email: who.email, password: who.password } })).status, 200, 'a page from before usernames');
+  });
+
+  test('one username is one person, whatever the case', async () => {
+    const f = await withOwner();
+    const { token } = await f.invite();
+    const again = (login) => call('POST', '/invites/register', { body: { token, name: 'غيره', login, password: 'other-password' } });
+    for (const way of [f.login, f.login.toLowerCase(), f.login.toUpperCase()]) {
+      const r = await again(way);
+      assert.deepEqual([r.status, r.hasAccount, r.token], [409, false, undefined]);
+    }
+    assert.equal((await signIn(f.login, 'other-password')).status, 401);
+    assert.equal((await look(token)).state, 'open');
+    await assert.rejects(pool.query(`INSERT INTO users (username, password_hash, name) VALUES ($1, 'x', 'x')`, [f.login.toLowerCase()]), { code: '23505' });
+    await assert.rejects(pool.query(`INSERT INTO users (password_hash, name) VALUES ('x', 'x')`), { code: '23514' });
+
+    const two = (await f.invite()).token, name = `race${Date.now().toString(36)}`;
+    const both = await Promise.all([token, two].map((t, i) => call('POST', '/invites/register', { body: { token: t, name: 'س', login: i ? name.toUpperCase() : name, password: 'test-password' } })));
+    assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+  });
+
+  test('odd usernames and passwords are refused, and cost nothing', async () => {
+    const f = await family();
+    for (const login of ['', ' ', 'ab', '1salem', 'sal em', 'سالم', 'salem\u0000', 'sа1em', 'a'.repeat(31), 'salem@', '@', 5, null, ['salem'], { a: 1 }]) {
+      const { token } = await f.invite();
+      const r = await call('POST', '/invites/register', { body: { token, name: 'س', login, password: 'test-password' } });
+      assert.equal(r.status, 400, JSON.stringify(login));
+      assert.equal((await look(token)).state, 'open');
+      await call('DELETE', `${f.at}/invites/${(await f.members()).invites[0].id}`, { user: f.user });
+      assert.ok([400, 401].includes((await signIn(login)).status), JSON.stringify(login));
+    }
+    const { token } = await f.invite();
+    const same = await call('POST', '/invites/register', { body: { token, name: 'س', login: 'Salem.Same', password: 'salem.same' } });
+    assert.equal(same.status, 400, 'a password that is the username');
+    const sneaky = await call('POST', '/invites/register', { body: { token, name: 'س', login: 'no', username: 'salem.sneaky', email: 'a@example.com', password: 'test-password' } });
+    assert.equal(sneaky.status, 400, 'only the one box counts');
+  });
+
+  test('a wrong username and a wrong password get the same answer, and both are limited', async () => {
+    const f = await withOwner();
+    const wrong = await signIn(f.login, 'not-this-one'), nobody = await signIn('nobody.here', 'not-this-one');
+    assert.deepEqual(wrong, nobody);
+    for (const [login, before] of [[f.login, 1], ['nobody.here', 1]]) {
+      let last;
+      for (let i = before; i < 10; i++) last = await signIn(i % 2 ? login.toUpperCase() : login, 'not-this-one');
+      assert.equal(last.status, 401);
+      assert.equal((await signIn(login)).status, 429, 'changing the case is not a way round');
+    }
+  });
+
+  test('an invited admin runs the tree, in that tree only', async () => {
+    const f = await withOwner(), stranger = await family();
+    const user = f.owner;
+    const seen = await f.open({ user });
+    assert.equal(seen.role, 'admin');
+    assert.match(seen.familyCode, /^\d{8}$/);
+    assert.equal((await call('PUT', f.at, { user, body: { story: 'قصة' } })).status, 200);
+    assert.equal((await call('POST', `${f.at}/new-code`, { user })).status, 200);
+    const mine = await f.invite(user);
+    assert.equal(mine.status, 201);
+    const helper = await register(mine.token);
+    const row = (await f.members(user)).members.find((m) => m.role === 'editor');
+    assert.equal(row.removable, true);
+    assert.equal((await call('DELETE', `${f.at}/members/${row.id}`, { user })).status, 200);
+    assert.equal((await f.open({ user: helper.token })).status, 403);
+
+    assert.equal((await call('GET', `/trees/${stranger.tree.slug}`, { user })).status, 403);
+    for (const r of await Promise.all([
+      call('GET', `${stranger.at}/members`, { user }), call('GET', `${stranger.at}/export`, { user }),
+      call('POST', `${stranger.at}/new-code`, { user }), stranger.invite(user), stranger.invite(user, 'admin'),
+      call('PUT', stranger.at, { user, body: { visibility: 'link' } }), call('POST', '/trees', { user, body: { name: 'ثانية' } }),
+    ])) assert.equal(r.status, 403);
+  });
+
+  test('an invited admin can\'t push out the main admin, in any way', async () => {
+    const f = await withOwner();
+    const { token: second } = await f.invite(f.user, 'admin');
+    const other = (await register(second)).token;
+    const waiting = await f.invite(f.user, 'admin');
+    const user = f.owner;
+    const { members, invites, canInviteAdmin } = await f.members(user);
+    assert.equal(canInviteAdmin, false);
+    assert.deepEqual(members.map((m) => [m.main, m.role, m.removable]), [[true, 'admin', false], [false, 'admin', false], [false, 'admin', false]]);
+    assert.equal(invites[0].removable, false);
+
+    for (const m of members) assert.ok([400, 403].includes((await call('DELETE', `${f.at}/members/${m.id}`, { user })).status));
+    assert.equal((await f.invite(user, 'admin')).status, 403);
+    assert.equal((await call('DELETE', `${f.at}/invites/${waiting.invite.id}`, { user })).status, 409);
+    assert.equal((await look(waiting.token)).state, 'open');
+    // Not by making the main admin accept something less either.
+    const { token: less } = await f.invite(user);
+    assert.equal((await join(less, f.user)).status, 200);
+    const main = (await f.members()).members.find((m) => m.you);
+    assert.deepEqual([main.main, main.role], [true, 'admin']);
+    for (const [method, path] of [['PUT', `${f.at}/members/${main.id}`], ['POST', `${f.at}/members`], ['DELETE', f.at]]) {
+      assert.equal((await call(method, path, { user, body: { role: 'viewer', email: 'a@example.com' } })).status, 404);
+    }
+    assert.equal((await f.open()).role, 'admin');
+
+    // The main admin can remove either of them, and their own invites end with them.
+    const { token: left } = await f.invite(user);
+    for (const m of (await f.members()).members.filter((x) => !x.you)) {
+      assert.equal(m.removable, true);
+      assert.equal((await call('DELETE', `${f.at}/members/${m.id}`, { user: f.user })).status, 200);
+    }
+    assert.equal((await f.open({ user })).status, 403);
+    assert.equal((await f.open({ user: other })).status, 403);
+    assert.equal((await look(left)).status, 410);
+  });
+
+  test('admins from before invites are main admins, and one can remove another', async () => {
+    const f = await family();
+    const second = await signUp();
+    const me = await call('GET', '/auth/me', { user: second });
+    await pool.query(`INSERT INTO tree_members (user_id, family_tree_id, role) VALUES ($1, $2, 'admin')`, [me.user.id, f.tree.id]); // as the old versions did
+    const { members } = await f.members();
+    assert.ok(members.every((m) => m.main));
+    assert.equal((await call('DELETE', `${f.at}/members/${members.find((m) => !m.you).id}`, { user: f.user })).status, 200);
+  });
+
+  test('an editor invited to run the tree moves up, and never the other way', async () => {
+    const f = await withEditor();
+    const up = await f.invite(f.user, 'admin');
+    const shown = await look(up.token, f.editor);
+    assert.deepEqual([shown.state, shown.role], ['open', 'admin']);
+    assert.equal((await join(up.token, f.editor)).status, 200);
+    assert.equal((await f.open({ user: f.editor })).role, 'admin');
+    assert.equal((await f.members()).members.find((m) => !m.you).main, false);
+    const down = await f.invite();
+    await join(down.token, f.editor);
+    assert.equal((await f.open({ user: f.editor })).role, 'admin');
+    assert.equal((await look(down.token)).state, 'open');
+    assert.equal((await call('POST', `${f.at}/invites`, { user: f.user, body: { label: 'س', role: 'viewer' } })).status, 400);
   });
 }

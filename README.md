@@ -8,7 +8,8 @@ code once, picks their name, and sees how anyone in the tree is related to them.
 - **Each family is separate.** A person, their parents and their spouses always belong to one tree. The database refuses a link between two trees.
 - **A tree is closed by default.** It opens with an 8-digit family code, with no account needed. The tree's admin can change the code, which ends everyone's old access except the admins' and editors'.
 - **The admin can open the link to anyone.** Outsiders then see people who have died (name and years) and living men (name only). Living women, children, and anyone living whose age isn't clear show as «بنت أحمد» or «ولد أحمد». The server removes the details, so they never reach an outsider's phone.
-- **An admin can invite someone to edit.** The link, made in **مشاركة الشجرة**, works once, for 7 days, and can be withdrawn. The person chooses their own password, then adds, edits and deletes people and marriages in that tree only. They can't see or change the family's code, open the tree to others, invite anyone, or import and export files. The same page lists who can edit, and removes them.
+- **An admin can invite someone to edit.** The link, made in **مشاركة الشجرة**, works once, for 7 days, and can be withdrawn. The person chooses a username, or gives an email, and their own password, then adds, edits and deletes people and marriages in that tree only. They can't see or change the family's code, open the tree to others, invite anyone, or import and export files. The same page lists who can edit, and removes them.
+- **A main admin can invite another admin.** That is whoever started the tree, or an admin from before invites. An invited admin runs the tree too: code, link, who opens it, name, story, files and editors. They can't remove an admin, add one, or delete the tree. Only a main admin does the first two, and nobody removes themselves.
 - **Every change can be undone** right after it's made. Deleting someone hides them and keeps the record.
 
 ## Run it on your computer
@@ -81,6 +82,8 @@ The new server needs the new database, and the new site needs the new server, so
 3. Merge to `main`. Vercel deploys by itself.
 
 To go back: redeploy the previous version in Vercel, then in Render. The database can stay as it is, and editors can then only look. `invites-undo.sql` removes the addition too.
+
+**Usernames and owners (migration 013)** go live the same way, with `owners.sql` in step 1. To go back, run `owners-before-rollback.sql` first: the version before lets any admin remove any other, so invited admins become editors until it is live again. People with only a username can't sign in to the older version. `owners-undo.sql` removes the addition.
 
 ## Where things are
 

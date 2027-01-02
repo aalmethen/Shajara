@@ -17,6 +17,11 @@ export default function Field({ label, hint, multiline, code, className = '', ..
   );
 }
 
+/** One box for a username or an email. The phone must not correct it or start it with a capital. */
+export const LoginField = (props) => (
+  <Field type="text" inputMode="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={255} dir="ltr" required {...props} />
+);
+
 /** One choice out of a few, as buttons. */
 export function Choice({ label, value, onChange, options }) {
   const name = useId();
