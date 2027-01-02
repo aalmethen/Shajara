@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const pool = require('../db/pool');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { IS_MAIN, requireTreeAdmin, isUuid } = require('../middleware/treeAccess');
-const { sign, shownUser, cleanLine, invitedAccount, firstError, hashPassword, findByLogin, taken, createAccount } = require('../utils/accounts');
+const { sign, shownUser, cleanLine, invitedAccount, firstError, hashPassword, signDevice, findByLogin, taken, createAccount } = require('../utils/accounts');
 const { UserError } = require('../utils/changes');
 const { createLimiter } = require('../utils/limiter');
 
@@ -48,7 +48,12 @@ forTree.post('/', async (req, res, next) => {
     const { role = 'editor' } = req.body;
     if (!['admin', 'editor'].includes(role)) throw new UserError('اختيار غير صحيح');
     if (role === 'admin' && !(await isMain(treeId, req.user.id))) throw new UserError('ما يضيف مسؤول إلا المسؤول الرئيسي', 403);
-    if ((await openInvites(treeId)).length >= MAX_OPEN) throw new UserError('عندك دعوات كثيرة ما انستخدمت. اسحب اللي ما تحتاجها أول');
+    const { rows: out } = await pool.query(
+      `SELECT i.role FROM tree_invites i WHERE i.family_tree_id = $1 AND ${IS_OPEN} AND (i.created_by = $2 OR i.role = 'admin')`, [treeId, req.user.id]
+    );
+    // One at a time: a second link for the same person would let them bring in an admin of their own.
+    if (role === 'admin' && out.some((i) => i.role === 'admin')) throw new UserError('فيه دعوة مسؤول ما انقبلت للحين. اسحبها أول، وبعدها سوّ وحدة جديدة');
+    if (out.length >= MAX_OPEN) throw new UserError('عندك دعوات كثيرة ما انستخدمت. اسحب اللي ما تحتاجها أول');
     const token = crypto.randomBytes(16).toString('hex');
     const { rows: [invite] } = await pool.query(
       `INSERT INTO tree_invites (family_tree_id, label, token_hash, created_by, expires_at, role)
@@ -122,11 +127,11 @@ open.post('/look', optionalAuth, async (req, res, next) => {
     if (!invite) throw new UserError(OVER, 410);
     if (req.user) {
       const { rows: [mine] } = await pool.query(
-        `SELECT role FROM tree_members WHERE user_id = $1 AND family_tree_id = $2 AND role IN ('admin', 'editor')`,
+        `SELECT m.role, ${IS_MAIN} AS main FROM tree_members m WHERE m.user_id = $1 AND m.family_tree_id = $2 AND m.role IN ('admin', 'editor')`,
         [req.user.id, invite.family_tree_id]
       );
       // An editor invited to run the tree still has something to accept.
-      if (mine && (mine.role === 'admin' || invite.role === 'editor')) return res.json({ state: 'member', role: mine.role, open: invite.is_open, slug: invite.slug, tree: invite.tree_name });
+      if (mine && (mine.role === 'admin' || invite.role === 'editor')) return res.json({ state: 'member', role: mine.role, main: mine.main, open: invite.is_open, slug: invite.slug, tree: invite.tree_name });
     }
     if (invite.is_open) return res.json({ state: 'open', role: invite.role, tree: invite.tree_name, from: invite.maker_name });
     if (invite.used_at) return res.json({ state: 'used', message: USED, slug: invite.slug });
@@ -160,11 +165,11 @@ open.post('/register', invitedAccount, async (req, res, next) => {
     if (error) throw new UserError(error);
     if (accountTries.blocked(invite.id)) throw new UserError('محاولات كثيرة. جرّب بعد ساعة', 429);
     accountTries.miss(invite.id);
-    if (await findByLogin(pool, username ?? email)) throw taken({ username }); // before the slow part
+    if ((await findByLogin(pool, username ?? email)).user) throw taken({ username }); // before the slow part
 
     const hash = await hashPassword(password);
     const { user, slug } = await accept(token, (db) => createAccount(db, { name, email, username, hash, canStartTrees: false }));
-    res.status(201).json({ user: shownUser(user), token: sign(user), slug });
+    res.status(201).json({ user: shownUser(user), token: sign(user), device: signDevice(user), slug });
   } catch (err) {
     if (err.hasAccount !== undefined) return res.status(err.status).json({ error: err.message, hasAccount: err.hasAccount });
     next(err);

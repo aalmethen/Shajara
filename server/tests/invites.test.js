@@ -375,7 +375,7 @@ if (!url) {
 
   test('odd usernames and passwords are refused, and cost nothing', async () => {
     const f = await family();
-    for (const login of ['', ' ', 'ab', '1salem', 'sal em', 'سالم', 'salem\u0000', 'sа1em', 'a'.repeat(31), 'salem@', '@', 5, null, ['salem'], { a: 1 }]) {
+    for (const login of ['', ' ', 'ab', '1salem', 'sal em', 'سالم', 'salem.', 'sa..lem', 'salem-', 'sа1em', 'a'.repeat(31), 'salem@', '@', 5, null, ['salem'], { a: 1 }]) {
       const { token } = await f.invite();
       const r = await call('POST', '/invites/register', { body: { token, name: 'س', login, password: 'test-password' } });
       assert.equal(r.status, 400, JSON.stringify(login));
@@ -429,6 +429,7 @@ if (!url) {
   test('an invited admin can\'t push out the main admin, in any way', async () => {
     const f = await withOwner();
     const { token: second } = await f.invite(f.user, 'admin');
+    assert.equal((await f.invite(f.user, 'admin')).status, 400, 'no spare that someone could pass on');
     const other = (await register(second)).token;
     const waiting = await f.invite(f.user, 'admin');
     const user = f.owner;
@@ -436,6 +437,8 @@ if (!url) {
     assert.equal(canInviteAdmin, false);
     assert.deepEqual(members.map((m) => [m.main, m.role, m.removable]), [[true, 'admin', false], [false, 'admin', false], [false, 'admin', false]]);
     assert.equal(invites[0].removable, false);
+    assert.deepEqual([members[0].email, members[0].username], [null, null], 'nor what the main admin signs in with');
+    assert.ok(members[1].username);
 
     for (const m of members) assert.ok([400, 403].includes((await call('DELETE', `${f.at}/members/${m.id}`, { user })).status));
     assert.equal((await f.invite(user, 'admin')).status, 403);
@@ -485,5 +488,60 @@ if (!url) {
     assert.equal((await f.open({ user: f.editor })).role, 'admin');
     assert.equal((await look(down.token)).state, 'open');
     assert.equal((await call('POST', `${f.at}/invites`, { user: f.user, body: { label: 'س', role: 'viewer' } })).status, 400);
+  });
+
+  test('an invisible character pasted with a login changes nothing', async () => {
+    const f = await family();
+    const email = someone().email;
+    const made = await call('POST', '/invites/register', { body: { token: (await f.invite()).token, name: 'س', login: `\u200e${email}\u200b`, password: 'test-password' } });
+    assert.equal(made.user.email, email.toLowerCase());
+    assert.equal((await signIn(`\u00ad${email}`)).status, 200);
+    const name = `paste${Date.now().toString(36)}`;
+    const other = await call('POST', '/invites/register', { body: { token: (await f.invite()).token, name: 'س', login: `\u200f${name}\u0000`, password: 'test-password' } });
+    assert.equal(other.user.username, name);
+  });
+
+  test('nobody can shut someone out by typing wrong passwords for them', async () => {
+    const who = someone();
+    await signUp(who);
+    const { device } = await signIn(who.email);
+    for (let i = 0; i < 10; i++) await signIn(who.email, 'not-this-one');
+    const own = (d, password = who.password) => call('POST', '/auth/login', { body: { login: who.email, password, device: d } });
+    assert.equal((await own()).status, 429, 'strangers are stopped');
+    assert.equal((await own(device)).status, 200, 'the phone it was open on is not');
+    const else_ = await signIn(await (async () => { const o = someone(); await signUp(o); return o.email; })());
+    for (const odd of [else_.device, else_.token, 'x', 5, {}, null]) assert.equal((await own(odd)).status, 429);
+    assert.equal((await call('GET', '/auth/me', { user: device })).status, 401, 'it is not a login');
+    for (let i = 0; i < 10; i++) await own(device, 'not-this-one');
+    assert.equal((await own(device)).status, 429, 'and that phone is limited too');
+  });
+
+  test('no spelling of a login gets tries of its own', async () => {
+    const f = await family();
+    const name = `iiii${Date.now().toString(36)}`;
+    await call('POST', '/invites/register', { body: { token: (await f.invite()).token, name: 'س', login: name, password: 'test-password' } });
+    for (let i = 0; i < 10; i++) await signIn(name, 'not-this-one');
+    for (const way of [name, name.toUpperCase(), `\u0130${name.slice(1)}`, `\u200b${name}`]) assert.ok([401, 429].includes((await signIn(way)).status) && (await signIn(way)).status !== 200, way);
+  });
+
+  test('a flood of sign-ins is turned away instead of stalling everyone', async () => {
+    const { hashPassword } = require('../utils/accounts');
+    const all = await Promise.allSettled(Array.from({ length: 45 }, () => hashPassword('test-password')));
+    const turned = all.filter((r) => r.status === 'rejected');
+    assert.equal(turned.length, 33, 'two at a time, ten waiting');
+    assert.ok(turned.every((r) => r.reason.statusCode === 429 || r.reason.status === 429));
+    assert.equal((await signIn('after.flood')).status, 401);
+  });
+
+  test('links of someone who was removed stay dead if they come back', async () => {
+    const f = await withOwner();
+    const { token } = await f.invite(f.owner);
+    const row = (await f.members()).members.find((m) => !m.you);
+    await call('DELETE', `${f.at}/members/${row.id}`, { user: f.user });
+    await join((await f.invite(f.user, 'admin')).token, f.owner);
+    assert.equal((await f.open({ user: f.owner })).role, 'admin');
+    assert.equal((await look(token)).status, 410);
+    const me = (await f.members()).members.find((m) => m.you);
+    assert.equal((await call('DELETE', `${f.at}/members/${me.id.toUpperCase()}`, { user: f.user })).status, 400);
   });
 }

@@ -83,7 +83,7 @@ The new server needs the new database, and the new site needs the new server, so
 
 To go back: redeploy the previous version in Vercel, then in Render. The database can stay as it is, and editors can then only look. `invites-undo.sql` removes the addition too.
 
-**Usernames and owners (migration 013)** go live the same way, with `owners.sql` in step 1. To go back, run `owners-before-rollback.sql` first: the version before lets any admin remove any other, so invited admins become editors until it is live again. People with only a username can't sign in to the older version. `owners-undo.sql` removes the addition.
+**Usernames and owners (migration 013)** go live the same way, with `owners.sql` in step 1. To go back, run `owners-before-rollback.sql` first: the version before lets any admin remove any other, so the file turns invited admins into editors, and ends open admin invites. They need a new invite afterwards. People with only a username can't sign in to the older version. `owners-undo.sql` removes the addition.
 
 ## Where things are
 

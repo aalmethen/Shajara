@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect } from 'react';
-import { authAPI, inviteAPI, session } from '../api/client';
+import { authAPI, inviteAPI, keepDevice, session } from '../api/client';
 
 const AuthContext = createContext(null);
 
@@ -11,13 +11,14 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!session.get()) return;
     authAPI.me()
-      .then((res) => setUser(res.user))
+      .then((res) => { setUser(res.user); keepDevice(res.device); })
       .catch((err) => { if (err.response?.status === 401) session.clear(); })
       .finally(() => setLoading(false));
   }, []);
 
-  const start = ({ user: who, token }) => {
+  const start = ({ user: who, token, device }) => {
     session.set(token);
+    keepDevice(device);
     setUser(who);
   };
 

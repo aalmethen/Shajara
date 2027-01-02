@@ -24,7 +24,8 @@ router.get('/', async (req, res, next) => {
     // What the person asking may do with each, so the page never offers what would be refused.
     const main = !!rows.find((m) => m.you)?.main;
     res.json({
-      members: rows.map((m) => ({ ...m, removable: !m.you && (main || m.role !== 'admin') })),
+      // What a main admin signs in with is not for the admins they invite.
+      members: rows.map((m) => ({ ...m, ...(m.main && !main ? { email: null, username: null } : {}), removable: !m.you && (main || m.role !== 'admin') })),
       invites: (await openInvites(treeId)).map((i) => ({ ...i, removable: main || i.role !== 'admin' })),
       canInviteAdmin: main,
     });
@@ -46,13 +47,18 @@ router.delete('/:id', async (req, res, next) => {
       `SELECT m.id, ${IS_MAIN} AS main FROM tree_members m WHERE m.user_id = $1 AND m.family_tree_id = $2 AND m.role = 'admin'`, [req.user.id, treeId]
     );
     if (!me) throw new UserError('هذا لمسؤول الشجرة فقط', 403);
-    if (me.id === id) throw new UserError('ما تقدر تشيل نفسك');
     const { rows: [them] } = isUuid(id)
-      ? await db.query('SELECT role FROM tree_members WHERE id = $1 AND family_tree_id = $2 FOR UPDATE', [id, treeId])
+      ? await db.query('SELECT id, user_id, role FROM tree_members WHERE id = $1 AND family_tree_id = $2 FOR UPDATE', [id, treeId])
       : { rows: [] };
     if (!them) throw new UserError('هذا الشخص مو موجود في القائمة', 404);
+    if (them.id === me.id) throw new UserError('ما تقدر تشيل نفسك');
     if (them.role === 'admin' && !me.main) throw new UserError('ما يشيل المسؤول إلا المسؤول الرئيسي', 403);
-    await db.query('DELETE FROM tree_members WHERE id = $1', [id]);
+    await db.query('DELETE FROM tree_members WHERE id = $1', [them.id]);
+    // Their links must not wake up if they are ever let back in.
+    await db.query(
+      'UPDATE tree_invites SET withdrawn_at = NOW() WHERE family_tree_id = $1 AND created_by = $2 AND used_at IS NULL AND withdrawn_at IS NULL',
+      [treeId, them.user_id]
+    );
     await db.query('COMMIT');
     res.json({ ok: true });
   } catch (err) {

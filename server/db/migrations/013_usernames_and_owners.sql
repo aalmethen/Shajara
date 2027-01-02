@@ -4,7 +4,8 @@
 
 -- An account has an email, a username, or both. A username has no @, so the two can't be mixed up.
 ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(30) CHECK (username ~ '^[A-Za-z][A-Za-z0-9._-]{2,29}$');
+ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(30)
+  CHECK (length(username) >= 3 AND username ~ '^[A-Za-z][A-Za-z0-9]*([._-][A-Za-z0-9]+)*$');
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_key ON users (lower(username)); -- Salem and salem are one
 ALTER TABLE users ADD CONSTRAINT users_can_sign_in CHECK (email IS NOT NULL OR username IS NOT NULL);
 

@@ -16,7 +16,7 @@ const GIVES = {
     cannot: 'يغيّر الرابط أو الرمز، أو منو يفتح الشجرة، أو يدعو أحد.',
   },
   admin: {
-    can: 'يعدّل ويحذف أي شخص بهالشجرة، ويغيّر اسمها وقصتها. ويغيّر الرابط والرمز، ويفتحها لأي شخص أو يسكرها. ويدعو ناس تعدّل ويشيلهم، وينزّل نسخة فيها كل الأسماء.',
+    can: 'يضيف ويعدّل ويحذف أي شخص بهالشجرة، حتى من ملف، ويغيّر اسمها وقصتها. ويغيّر الرابط والرمز، ويفتحها لأي شخص أو يسكرها. ويدعو ناس تعدّل، ويشيل أي واحد يعدّل، وينزّل نسخة فيها كل الأسماء.',
     cannot: 'يشيلك أو يشيل مسؤول ثاني، أو يضيف مسؤول، أو يشوف شجراتك الثانية، أو يمسح الشجرة نفسها.',
   },
 };
@@ -44,11 +44,12 @@ function InviteSheet({ tree, canInviteAdmin, onMade, onClose }) {
 
   if (made) {
     const link = inviteLink(made.token);
-    const message = `*${tree.name}*\n${role === 'admin' ? 'هذي دعوتك تصير مسؤول عن الشجرة' : 'هذي دعوتك لتعديل الشجرة'}:\n${link}\nتشتغل مرة وحدة، لين ${timeOf(made.invite.expires_at)}. لا تحوّلها لأحد.`;
+    const toRun = made.invite.role === 'admin';
+    const message = `*${tree.name}*\n${toRun ? 'هذي دعوتك تصير مسؤول عن الشجرة' : 'هذي دعوتك لتعديل الشجرة'}:\n${link}\nتشتغل مرة وحدة، لين ${timeOf(made.invite.expires_at)}. لا تحوّلها لأحد.`;
     return (
       <Sheet key="made" title={`دعوة ${made.invite.label}`} onClose={onClose}>
         <div className="space-y-3">
-          <p><b>أرسلها بالخاص، مو بقروب.</b> أول واحد يفتحها ويسوّي حسابه {role === 'admin' ? 'هو اللي يصير مسؤول.' : 'هو اللي يعدّل.'}</p>
+          <p><b>أرسلها بالخاص، مو بقروب.</b> أول واحد يفتحها ويسوّي حسابه {toRun ? 'هو اللي يصير مسؤول.' : 'هو اللي يعدّل.'}</p>
           <Button as="a" href={whatsAppUrl(message)} target="_blank" rel="noopener noreferrer" className="w-full">أرسل الدعوة بالواتساب</Button>
           <CopyButton look="outline" text={link} className="w-full">انسخ رابط الدعوة</CopyButton>
           <p className="text-sm text-muted">الرابط يطلع لك هالمرة بس. لو ضاع، اسحب الدعوة وسوّ وحدة جديدة.</p>
@@ -139,11 +140,11 @@ export default function Editors({ tree }) {
               name={m.name}
               tag={m.you ? `${roleName(m.role, m.main)} · أنت` : roleName(m.role, m.main)}
               action={m.removable ? 'شيل' : null}
-              question={`نوقف دخول ${m.name}؟ يوقف على طول، والتعديلات اللي صارت تبقى. ${m.role === 'admin' ? 'المسؤول يعرف رمز العائلة، فغيّره بعدها إذا ما تبيه يشوف الشجرة.' : 'واللي عنده رابط العائلة يقدر يشوف الشجرة بعد.'}${list.invites.length ? ' وانتبه: عندك دعوة ما انقبلت، اسحبها إذا رابطها عنده.' : ''}`}
+              question={`نوقف دخول ${m.name}؟ يوقف على طول، والتعديلات اللي صارت تبقى. ${m.role === 'admin' ? 'المسؤول يعرف رمز العائلة، فغيّره بعدها إذا ما تبيه يشوف الشجرة. واللي دعاهم يبقون، شيلهم بعد إذا تبي.' : 'واللي عنده رابط العائلة يقدر يشوف الشجرة بعد.'}${list.invites.length ? ' وانتبه: عندك دعوة ما انقبلت، اسحبها إذا رابطها عنده.' : ''}`}
               yes="وقّف الدخول"
               onYes={() => run(() => membersAPI.remove(tree.id, m.id))}
             >
-              <span dir="ltr" className="inline-block max-w-full break-all">{loginOf(m)}</span>
+              {loginOf(m) && <span dir="ltr" className="inline-block max-w-full break-all">{loginOf(m)}</span>}
               {m.invited_as && <span className="block">دخل بدعوة «{m.invited_as}»</span>}
             </Row>
           ))}

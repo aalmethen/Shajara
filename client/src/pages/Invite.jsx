@@ -81,7 +81,7 @@ function OneInvite({ token }) {
       <>
         <Hero title={invite.tree || 'شجرة العائلة'} />
         <main className="mx-auto flex max-w-md flex-col items-center gap-4 px-5 pt-8 text-center">
-          <p className="text-lg">{isAdmin ? `أنت مسؤول هذي الشجرة. ${invite.open ? 'الدعوة ما انستخدمت، فأرسلها لصاحبها.' : 'هذي الدعوة ما عادت تشتغل.'}` : invite.message}</p>
+          <p className="text-lg">{isAdmin ? `أنت مسؤول هذي الشجرة. ${!invite.open ? 'هذي الدعوة ما عادت تشتغل.' : invite.main ? 'الدعوة ما انستخدمت، فأرسلها لصاحبها.' : ''}` : invite.message}</p>
           {isAdmin && <Button className="w-full" onClick={() => enter(invite.slug)}>افتح الشجرة</Button>}
           {invite.state === 'used' && (user
             ? <p className="text-muted">إذا أنت اللي قبلتها، ادخل بالحساب اللي سوّيته وقتها. <button type="button" onClick={logout} className={QUIET}>خروج من <span dir="ltr">{loginOf(user)}</span></button></p>
